@@ -152,7 +152,13 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 }
 .side-promo .robot { font-size: 40px; }
 .side-promo p { margin: 8px 0 0; font-weight: 700; font-size: 14px; }
-.main { padding: 16px 16px 40px; max-width: 1180px; margin: 0 auto; }
+.main { padding: 14px 16px 32px; max-width: 1080px; margin: 0 auto; }
+/* One view at a time — each view is a short page, not a long stack. */
+.view[hidden] { display: none; }
+.view .card { margin-bottom: 12px; }
+.view .card h2 { font-size: 19px; }
+#view-dashboard .welcome h2 { font-size: 26px; }
+#view-dashboard .stats { margin-bottom: 12px; }
 .topbar {
   display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px;
 }

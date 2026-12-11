@@ -246,6 +246,8 @@
       computeDashboardStats: computeDashboardStats, generateInsights: generateInsights,
       buildTasks: buildTasks, buildSuggestions: buildSuggestions,
       displayNameFromEmail: displayNameFromEmail,
+      showView: function (name) { if (typeof window !== 'undefined' && window.__applytrackShowView) window.__applytrackShowView(name); },
+      getCurrentView: function () { return (typeof window !== 'undefined' && window.__applytrackCurrentView) || 'dashboard'; },
       SAMPLE_SKILLS: DEFAULT_SKILLS.slice(), DEFAULT_SKILLS: DEFAULT_SKILLS.slice()
     };
   }
@@ -388,12 +390,13 @@
     }
 
     // AI Insights from real data.
+    var insightsHtml = generateInsights(apps).map(function (x) {
+      return '<li><span class="ico" aria-hidden="true">' + x.icon + '</span><span>' + escapeHtml(x.text) + '</span></li>';
+    }).join('');
     var insightsEl = $('ai-insights-list');
-    if (insightsEl) {
-      insightsEl.innerHTML = generateInsights(apps).map(function (x) {
-        return '<li><span class="ico" aria-hidden="true">' + x.icon + '</span><span>' + escapeHtml(x.text) + '</span></li>';
-      }).join('');
-    }
+    if (insightsEl) insightsEl.innerHTML = insightsHtml;
+    var insightsEl2 = $('ai-insights-list-2');
+    if (insightsEl2) insightsEl2.innerHTML = insightsHtml;
 
     // Upcoming tasks from real deadlines.
     var tasksEl = $('tasks-list');
@@ -518,7 +521,7 @@
     formTitle.textContent = 'Edit application';
     submitBtn.textContent = 'Save changes';
     cancelEditBtn.hidden = false;
-    document.getElementById('applications-section').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    showView('applications');
     $('company').focus();
   }
 
@@ -529,7 +532,7 @@
     $('ai-role').value = a.role;
     var jd = $('job-desc');
     if (jd && jd.value) $('ai-jd').value = jd.value;
-    document.getElementById('ai-section').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    showView('ai');
     $('ai-jd').focus();
   }
 
@@ -539,7 +542,7 @@
     resetForm();
     $('company').value = company || '';
     $('role').value = role || '';
-    document.getElementById('applications-section').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    showView('applications');
     $('applied-date').focus();
   }
 
@@ -547,6 +550,26 @@
     var el = document.getElementById(id);
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
+
+  // One view at a time: Dashboard / My Applications / AI Insights / Job Suggestions / Profile / Settings.
+  var VIEW_IDS = ['dashboard', 'applications', 'ai', 'suggestions', 'profile', 'settings'];
+  var currentView = 'dashboard';
+  function showView(name) {
+    if (VIEW_IDS.indexOf(name) === -1) name = 'dashboard';
+    currentView = name;
+    if (typeof window !== 'undefined') window.__applytrackCurrentView = name;
+    VIEW_IDS.forEach(function (v) {
+      var el = document.getElementById('view-' + v);
+      if (el) el.hidden = (v !== name);
+    });
+    document.querySelectorAll('#side-nav button[data-view]').forEach(function (b) {
+      b.classList.toggle('active', b.getAttribute('data-view') === name);
+    });
+    if (typeof window !== 'undefined') window.scrollTo(0, 0);
+    // The doughnut chart only draws correctly when its canvas is visible.
+    if (name === 'dashboard') renderDashboard();
+  }
+  if (typeof window !== 'undefined') window.__applytrackShowView = showView;
 
   async function deleteApp(id) {
     var a = apps.find(function (x) { return x.id === id; });
@@ -592,6 +615,7 @@
       if (userEmailEl) userEmailEl.textContent = user.email || '';
       if (authView) authView.hidden = true;
       if (appView) appView.hidden = false;
+      showView('dashboard');
       loadApps();
       checkResume();
     } else {
@@ -672,25 +696,26 @@
   var logoutNav = $('logout-nav');
   if (logoutNav) logoutNav.addEventListener('click', doLogout);
 
-  // Sidebar nav: scroll to the matching section.
+  // Sidebar nav: switch to exactly one view at a time.
   var sideNav = $('side-nav');
   if (sideNav) sideNav.addEventListener('click', function (e) {
-    var btn = e.target.closest('[data-scroll]');
+    var btn = e.target.closest('[data-view]');
     if (!btn) return;
-    document.querySelectorAll('#side-nav button').forEach(function (b) { b.classList.toggle('active', b === btn); });
-    scrollToId(btn.getAttribute('data-scroll'));
+    showView(btn.getAttribute('data-view'));
   });
 
   var bellBtn = $('bell-btn');
-  if (bellBtn) bellBtn.addEventListener('click', function () { scrollToId('applications-section'); });
+  if (bellBtn) bellBtn.addEventListener('click', function () { showView('applications'); });
   var moreInsightsBtn = $('more-insights-btn');
-  if (moreInsightsBtn) moreInsightsBtn.addEventListener('click', function () { scrollToId('ai-section'); });
+  if (moreInsightsBtn) moreInsightsBtn.addEventListener('click', function () { showView('ai'); });
   var viewTasksBtn = $('view-tasks-btn');
-  if (viewTasksBtn) viewTasksBtn.addEventListener('click', function () { scrollToId('applications-section'); });
+  if (viewTasksBtn) viewTasksBtn.addEventListener('click', function () { showView('applications'); });
   var viewAllAppsBtn = $('view-all-apps-btn');
-  if (viewAllAppsBtn) viewAllAppsBtn.addEventListener('click', function () { scrollToId('applications-section'); });
+  if (viewAllAppsBtn) viewAllAppsBtn.addEventListener('click', function () { showView('applications'); });
   var exploreBtn = $('explore-jobs-btn');
-  if (exploreBtn) exploreBtn.addEventListener('click', function () { scrollToId('applications-section'); });
+  if (exploreBtn) exploreBtn.addEventListener('click', function () { showView('suggestions'); });
+  var exploreBtn2 = $('explore-jobs-btn-2');
+  if (exploreBtn2) exploreBtn2.addEventListener('click', function () { showView('applications'); });
 
   // Theme toggle (Settings; in-memory only, resets on reload).
   var themeBtn = $('theme-toggle');
@@ -761,7 +786,10 @@
     renderList();
   }
   if (searchInput) searchInput.addEventListener('input', function () { applySearch(searchInput.value); });
-  if (topSearch) topSearch.addEventListener('input', function () { applySearch(topSearch.value); });
+  if (topSearch) topSearch.addEventListener('input', function () {
+    if (topSearch.value.trim()) showView('applications');
+    applySearch(topSearch.value);
+  });
 
   var filtersEl = $('filters');
   if (filtersEl) filtersEl.addEventListener('click', function (e) {
