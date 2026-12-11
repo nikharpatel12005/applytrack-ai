@@ -1,4 +1,4 @@
-// ApplyTrack AI v3.3 — purple design, REAL separate pages.
+// ApplyTrack AI v3.3.1 — purple design, REAL separate pages.
 // No hidden views: each page is its own HTML file.
 // Modern login + sidebar dashboard, 5 AI tools (demo, keyword-based), resume upload.
 // Data is saved in Supabase, not in this browser. No browser storage is used.
