@@ -118,6 +118,12 @@ body {
 
 /* Match score */
 .match-result { margin-top: 14px; border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; background: var(--bg); }
+
+/* Auth messages */
+.error { color: var(--danger); font-size: 14px; font-weight: 600; }
+#auth-info { color: #166534; font-size: 14px; font-weight: 600; }
+#logged-in p { margin: 0 0 12px; }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
 .match-score { font-size: 32px; font-weight: 800; color: var(--navy); }
 .match-result ul { margin: 8px 0 0; padding-left: 20px; }
 
