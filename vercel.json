@@ -1,1 +1,8 @@
-{"rewrites":[{"destination":"/frontend/index.html","source":"/"}]}
+{
+  "rewrites": [
+    {
+      "source": "/",
+      "destination": "/index.html"
+    }
+  ]
+}
