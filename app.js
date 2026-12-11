@@ -1,8 +1,9 @@
-// ApplyTrack AI v2 — modern UI + multiple AI tools (demo, keyword-based) + resume upload.
+// ApplyTrack AI v3 — purple design like the reference images.
+// Modern login + sidebar dashboard, 5 AI tools (demo, keyword-based), resume upload.
 // Data is saved in Supabase, not in this browser. No browser storage is used.
-// The key below is the Supabase PUBLISHABLE key — it is safe to use in a
-// browser, and Row Level Security makes sure each user only sees their own
-// applications. NEVER put the secret / service_role key here.
+// The key below is the Supabase PUBLISHABLE key — safe to use in a browser,
+// and Row Level Security makes sure each user only sees their own applications.
+// NEVER put the secret / service_role key here.
 (function () {
   'use strict';
 
@@ -10,9 +11,9 @@
   var SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_CerLT7j3Z6fVxNdex3nTkw_F4c7dpHE';
 
   var STATUSES = ['Applied', 'Interview', 'Offer', 'Rejected'];
-
-  // Default skills for the AI tools (editable in the UI).
   var DEFAULT_SKILLS = ['Python', 'JavaScript', 'SQL', 'AWS', 'React'];
+  var TOP_COMPANIES = ['Google', 'Microsoft', 'Amazon', 'Meta', 'Netflix'];
+  var INITIAL_COLOURS = ['#6d28d9', '#2563eb', '#16a34a', '#ea580c', '#db2777', '#0891b2', '#7c3aed', '#ca8a04'];
 
   var LEARN_NEXT = {
     'Python': 'Learn Python basics, then build one small project — e.g. a to-do app or a tracker like this one.',
@@ -42,7 +43,6 @@
     return aliases.some(function (a) { return jdLower.indexOf(a) !== -1; });
   }
 
-  // Match score 0-100 + matched / missing skills.
   function computeMatch(jdText, skills) {
     var list = (skills && skills.length) ? skills : DEFAULT_SKILLS.slice();
     var jdLower = String(jdText || '').toLowerCase();
@@ -98,7 +98,6 @@
     return qs;
   }
 
-  // Smart follow-up: only for "Applied" applications 3+ days old.
   function followUpSuggestion(app, todayIso) {
     if (!app) return { needed: false, text: 'Pick an application first, or load sample data.' };
     if (app.status !== 'Applied') {
@@ -140,6 +139,102 @@
     return Math.round((d - today) / (1000 * 60 * 60 * 24));
   }
 
+  // Dashboard stats for the purple reference layout.
+  // Shortlisted = Interview + Offer. In Progress = Applied + Interview.
+  function computeDashboardStats(list, todayIso) {
+    var counts = computeCounts(list);
+    var shortlisted = counts.Interview + counts.Offer;
+    var inProgress = counts.Applied + counts.Interview;
+    var total = counts.Total;
+    var successRate = total ? Math.round((shortlisted / total) * 100) : 0;
+    var today = todayIso ? new Date(todayIso + 'T00:00:00') : new Date();
+    today.setHours(0, 0, 0, 0);
+    var weekAgo = new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000);
+    function addedThisWeek(a) {
+      var d = a.created_at ? new Date(a.created_at) : (a.applied_date ? new Date(a.applied_date + 'T00:00:00') : null);
+      return d && !isNaN(d.getTime()) && d >= weekAgo;
+    }
+    var weekly = { Total: 0, Shortlisted: 0, InProgress: 0, Rejected: 0 };
+    list.forEach(function (a) {
+      if (!addedThisWeek(a)) return;
+      weekly.Total += 1;
+      if (a.status === 'Interview' || a.status === 'Offer') weekly.Shortlisted += 1;
+      if (a.status === 'Applied' || a.status === 'Interview') weekly.InProgress += 1;
+      if (a.status === 'Rejected') weekly.Rejected += 1;
+    });
+    function pct(n) { return total ? Math.round((n / total) * 100) : 0; }
+    return {
+      counts: counts, total: total, shortlisted: shortlisted, inProgress: inProgress,
+      rejected: counts.Rejected, successRate: successRate, weekly: weekly,
+      shortlistedPct: pct(shortlisted), inProgressPct: pct(inProgress), rejectedPct: pct(counts.Rejected)
+    };
+  }
+
+  function mostCommonRole(list) {
+    var tally = {};
+    list.forEach(function (a) { if (a.role) tally[a.role] = (tally[a.role] || 0) + 1; });
+    var best = null, bestN = 0;
+    Object.keys(tally).forEach(function (r) { if (tally[r] > bestN) { best = r; bestN = tally[r]; } });
+    return best;
+  }
+
+  // 3 AI Insights, computed from the user's real applications.
+  function generateInsights(list) {
+    var role = mostCommonRole(list);
+    var companies = list.map(function (a) { return (a.company || '').toLowerCase(); });
+    var notTried = TOP_COMPANIES.filter(function (c) { return companies.indexOf(c.toLowerCase()) === -1; });
+    var insight1 = role
+      ? 'You\'re most likely to get hired for ' + role + ' roles.'
+      : 'Add your first application — then your insights will appear here.';
+    var insight2 = notTried.length
+      ? 'Consider applying to top tech companies like ' + notTried.slice(0, 2).join(', ') + '.'
+      : 'You\'ve already applied to the top tech companies — try a startup next.';
+    return [
+      { icon: '\uD83D\uDCA1', text: insight1 },
+      { icon: '\uD83D\uDCC8', text: insight2 },
+      { icon: '\u2B50', text: 'Improve your resume by adding more project experience.' }
+    ];
+  }
+
+  // Upcoming tasks from real deadlines.
+  function buildTasks(list, todayIso) {
+    var upcoming = sortByDeadline(list).slice(0, 3);
+    if (!upcoming.length) {
+      return [{ title: 'Update resume', dueText: 'Due — add an application with a deadline first' }];
+    }
+    var tasks = upcoming.map(function (a) {
+      var left = daysLeft(a.deadline, todayIso);
+      var due = left === null ? 'Due ' + (a.deadline || '') : left < 0 ? 'Overdue by ' + Math.abs(left) + ' day(s) — ' + a.deadline : left === 0 ? 'Due Today — ' + a.deadline : 'Due in ' + left + ' day(s) — ' + a.deadline;
+      var title = a.status === 'Interview' ? 'Prepare for interview: ' + a.company
+        : a.status === 'Applied' ? 'Follow up: ' + a.company
+        : 'Deadline: ' + a.company + ' — ' + a.role;
+      return { title: title, dueText: due, company: a.company, deadline: a.deadline };
+    });
+    return tasks;
+  }
+
+  function buildSuggestions(list) {
+    var role = mostCommonRole(list) || 'Software Engineer Intern';
+    var companies = list.map(function (a) { return (a.company || '').toLowerCase(); });
+    var fresh = TOP_COMPANIES.filter(function (c) { return companies.indexOf(c.toLowerCase()) === -1; });
+    var picks = fresh.length ? fresh.slice(0, 3) : TOP_COMPANIES.slice(0, 3);
+    return picks.map(function (c) {
+      return { company: c, role: role, reason: 'Matches the ' + role + ' roles you have applied for.' };
+    });
+  }
+
+  function displayNameFromEmail(email) {
+    if (!email) return { full: 'Nikhar Patel', first: 'Nikhar' };
+    var local = String(email).split('@')[0] || '';
+    var parts = local.split(/[\.\_\-]+/).filter(function (s) { return s; });
+    if (!parts.length) return { full: 'Nikhar Patel', first: 'Nikhar' };
+    var words = parts.map(function (p) { return p.replace(/\d+$/, ''); })
+      .filter(function (p) { return p; })
+      .map(function (p) { return p.charAt(0).toUpperCase() + p.slice(1); });
+    if (!words.length) return { full: 'Nikhar Patel', first: 'Nikhar' };
+    return { full: words.join(' '), first: words[0] };
+  }
+
   // Expose pure helpers for testing (works even without a DOM).
   if (typeof window !== 'undefined') {
     window.__applytrack = {
@@ -148,6 +243,9 @@
       generateCoverLetter: generateCoverLetter,
       generateInterviewQuestions: generateInterviewQuestions,
       followUpSuggestion: followUpSuggestion, daysLeft: daysLeft,
+      computeDashboardStats: computeDashboardStats, generateInsights: generateInsights,
+      buildTasks: buildTasks, buildSuggestions: buildSuggestions,
+      displayNameFromEmail: displayNameFromEmail,
       SAMPLE_SKILLS: DEFAULT_SKILLS.slice(), DEFAULT_SKILLS: DEFAULT_SKILLS.slice()
     };
   }
@@ -165,16 +263,20 @@
   var currentFilter = 'All';
   var searchText = '';
   var statusChart = null;
+  var authMode = 'login'; // 'login' or 'signup'
 
   function $(id) { return document.getElementById(id); }
 
-  var authWrap = $('auth-wrap');
+  var authView = $('auth-view');
+  var appView = $('app-view');
   var authForm = $('auth-form');
   var authError = $('auth-error');
   var authInfo = $('auth-info');
-  var loggedInBox = $('logged-in');
-  var userEmailEl = $('user-email');
-  var tracker = $('tracker');
+  var loginBtn = $('login-btn');
+  var authTitle = $('auth-title');
+  var authSubtitle = $('auth-subtitle');
+  var modeToggle = $('mode-toggle');
+  var switchText = $('switch-text');
   var form = $('app-form');
   var formTitle = $('form-title');
   var submitBtn = $('submit-btn');
@@ -185,18 +287,8 @@
   var emptyMsg = $('empty-msg');
   var deadlinesEl = $('deadlines');
   var searchInput = $('search');
+  var topSearch = $('top-search');
   var sampleBtn = $('sample-btn');
-
-  // Dark-mode toggle (in-memory only, no storage — resets on reload).
-  var themeBtn = $('theme-toggle');
-  if (themeBtn) {
-    themeBtn.addEventListener('click', function () {
-      var html = document.documentElement;
-      var dark = html.getAttribute('data-theme') === 'dark';
-      html.setAttribute('data-theme', dark ? 'light' : 'dark');
-      themeBtn.textContent = dark ? '\u263E' : '\u2600';
-    });
-  }
 
   function showAuthError(msg) {
     if (!authError) return;
@@ -204,12 +296,14 @@
     authError.hidden = false;
     if (authInfo) authInfo.hidden = true;
   }
-
   function showAuthInfo(msg) {
     if (!authInfo) return;
     authInfo.textContent = msg;
     authInfo.hidden = false;
     if (authError) authError.hidden = true;
+  }
+  function oauthNotReady(provider) {
+    showAuthInfo(provider + ' login is not set up yet — use email + password for now.');
   }
 
   function friendlyAuthError(error) {
@@ -229,10 +323,15 @@
   }
 
   function formatDate(iso) {
-    if (!iso) return 'No deadline';
+    if (!iso) return 'No date';
     var d = new Date(iso + 'T00:00:00');
     if (isNaN(d.getTime())) return iso;
     return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  }
+
+  function initialColour(name) {
+    var code = (name || '?').charCodeAt(0) || 0;
+    return INITIAL_COLOURS[code % INITIAL_COLOURS.length];
   }
 
   function getFiltered() {
@@ -244,46 +343,119 @@
     });
   }
 
-  function renderChart(counts) {
+  function renderChart(stats) {
     var canvas = $('status-chart');
     var note = $('chart-note');
     if (!canvas) return;
     if (typeof window === 'undefined' || !window.Chart) { if (note) note.hidden = false; return; }
     if (note) note.hidden = true;
-    var data = [counts.Applied, counts.Interview, counts.Offer, counts.Rejected];
+    var data = [stats.shortlisted, stats.inProgress, stats.rejected];
     if (statusChart) statusChart.destroy();
     statusChart = new window.Chart(canvas, {
       type: 'doughnut',
       data: {
-        labels: ['Applied', 'Interview', 'Offer', 'Rejected'],
-        datasets: [{ data: data, backgroundColor: ['#3b82f6', '#f59e0b', '#22c55e', '#ef4444'], borderWidth: 2, borderColor: '#ffffff' }]
+        labels: ['Shortlisted', 'In Progress', 'Rejected'],
+        datasets: [{ data: data, backgroundColor: ['#6d28d9', '#3b82f6', '#d1d5db'], borderWidth: 3, borderColor: '#ffffff', cutout: '72%' }]
       },
-      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } }
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { enabled: true } } }
     });
   }
 
-  function renderDashboard() {
-    var counts = computeCounts(apps);
-    $('count-total').textContent = counts.Total;
-    $('count-applied').textContent = counts.Applied;
-    $('count-interview').textContent = counts.Interview;
-    $('count-offer').textContent = counts.Offer;
-    $('count-rejected').textContent = counts.Rejected;
-    renderChart(counts);
+  function setChange(id, n) {
+    var el = $(id);
+    if (!el) return;
+    el.textContent = n > 0 ? '\u2191 +' + n + ' this week' : '';
+  }
 
+  function renderDashboard() {
+    var stats = computeDashboardStats(apps);
+    $('count-total').textContent = stats.total;
+    $('count-shortlisted').textContent = stats.shortlisted;
+    $('count-inprogress').textContent = stats.inProgress;
+    $('count-rejected').textContent = stats.rejected;
+    setChange('change-total', stats.weekly.Total);
+    setChange('change-shortlisted', stats.weekly.Shortlisted);
+    setChange('change-inprogress', stats.weekly.InProgress);
+    setChange('change-rejected', stats.weekly.Rejected);
+    $('success-rate').textContent = stats.successRate + '%';
+    renderChart(stats);
+    var legend = $('progress-legend');
+    if (legend) {
+      legend.innerHTML =
+        '<li><span class="dot" style="background:#6d28d9"></span> Shortlisted <span class="pct">' + stats.shortlistedPct + '%</span></li>' +
+        '<li><span class="dot" style="background:#3b82f6"></span> In Progress <span class="pct">' + stats.inProgressPct + '%</span></li>' +
+        '<li><span class="dot" style="background:#d1d5db"></span> Rejected <span class="pct">' + stats.rejectedPct + '%</span></li>';
+    }
+
+    // AI Insights from real data.
+    var insightsEl = $('ai-insights-list');
+    if (insightsEl) {
+      insightsEl.innerHTML = generateInsights(apps).map(function (x) {
+        return '<li><span class="ico" aria-hidden="true">' + x.icon + '</span><span>' + escapeHtml(x.text) + '</span></li>';
+      }).join('');
+    }
+
+    // Upcoming tasks from real deadlines.
+    var tasksEl = $('tasks-list');
+    if (tasksEl) {
+      tasksEl.innerHTML = buildTasks(apps).map(function (t) {
+        return '<li><span class="task-dot" aria-hidden="true"></span><div><strong>' + escapeHtml(t.title) + '</strong><br><span class="task-due">' + escapeHtml(t.dueText) + '</span></div></li>';
+      }).join('');
+    }
+
+    // Bell count: deadlines in the next 7 days (or overdue).
+    var bell = $('bell-count');
+    if (bell) {
+      var soon = apps.filter(function (a) {
+        var left = daysLeft(a.deadline || '');
+        return left !== null && left <= 7;
+      }).length;
+      bell.textContent = String(soon);
+      bell.hidden = soon === 0;
+    }
+
+    // Recent applications table (latest 5 by applied date).
+    var rowsEl = $('recent-rows');
+    var recentEmpty = $('recent-empty');
+    if (rowsEl) {
+      var recent = apps.slice().sort(function (a, b) {
+        return (b.applied_date || '').localeCompare(a.applied_date || '');
+      }).slice(0, 5);
+      if (recentEmpty) recentEmpty.hidden = recent.length !== 0;
+      rowsEl.innerHTML = recent.map(function (a) {
+        var initial = (a.company || '?').charAt(0).toUpperCase();
+        return '<tr><td><span class="company-cell"><span class="company-initial" style="background:' + initialColour(a.company) + '">' + escapeHtml(initial) + '</span>' + escapeHtml(a.company) + '</span></td>' +
+          '<td>' + escapeHtml(a.role) + '</td>' +
+          '<td><span class="status status-' + a.status.toLowerCase() + '">' + escapeHtml(a.status) + '</span></td>' +
+          '<td>' + escapeHtml(formatDate(a.applied_date)) + '</td>' +
+          '<td><button type="button" class="link-btn" data-view="' + escapeHtml(a.id) + '">View &rarr;</button></td></tr>';
+      }).join('');
+    }
+
+    // Job suggestions.
+    var suggEl = $('suggestions-list');
+    if (suggEl) {
+      suggEl.innerHTML = buildSuggestions(apps).map(function (s) {
+        return '<div class="suggestion"><strong>' + escapeHtml(s.role) + '</strong><br><span class="muted">' + escapeHtml(s.company) + '</span>' +
+          '<p class="muted">' + escapeHtml(s.reason) + '</p>' +
+          '<button type="button" class="btn small primary" data-suggest-company="' + escapeHtml(s.company) + '" data-suggest-role="' + escapeHtml(s.role) + '">Apply here &rarr;</button></div>';
+      }).join('');
+    }
+
+    // Deadlines timeline (full list, soonest first).
     var withDeadlines = sortByDeadline(apps);
     if (withDeadlines.length === 0) {
       deadlinesEl.innerHTML = '<li>No deadlines yet — add a deadline when you add an application.</li>';
-      return;
+    } else {
+      deadlinesEl.innerHTML = withDeadlines.map(function (a) {
+        var left = daysLeft(a.deadline);
+        var leftText = left === null ? '' : (left < 0 ? ' — overdue by ' + Math.abs(left) + ' day(s)' : left === 0 ? ' — due today' : ' — ' + left + ' day(s) left');
+        var urgent = left !== null && left <= 3 ? ' urgent' : '';
+        return '<li class="deadline-item' + urgent + '"><span>' + escapeHtml(a.company) + ' — ' + escapeHtml(a.role) +
+          ' <span class="status status-' + a.status.toLowerCase() + '">' + escapeHtml(a.status) + '</span></span>' +
+          '<span class="due">' + escapeHtml(formatDate(a.deadline)) + escapeHtml(leftText) + '</span></li>';
+      }).join('');
     }
-    deadlinesEl.innerHTML = withDeadlines.map(function (a) {
-      var left = daysLeft(a.deadline);
-      var leftText = left === null ? '' : (left < 0 ? ' — overdue by ' + Math.abs(left) + ' day(s)' : left === 0 ? ' — due today' : ' — ' + left + ' day(s) left');
-      var urgent = left !== null && left <= 3 ? ' urgent' : '';
-      return '<li class="deadline-item' + urgent + '"><span>' + escapeHtml(a.company) + ' — ' + escapeHtml(a.role) +
-        ' <span class="status status-' + a.status.toLowerCase() + '">' + escapeHtml(a.status) + '</span></span>' +
-        '<span class="due">' + escapeHtml(formatDate(a.deadline)) + escapeHtml(leftText) + '</span></li>';
-    }).join('');
   }
 
   function renderFollowupSelect() {
@@ -346,7 +518,7 @@
     formTitle.textContent = 'Edit application';
     submitBtn.textContent = 'Save changes';
     cancelEditBtn.hidden = false;
-    form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    document.getElementById('applications-section').scrollIntoView({ behavior: 'smooth', block: 'start' });
     $('company').focus();
   }
 
@@ -357,9 +529,23 @@
     $('ai-role').value = a.role;
     var jd = $('job-desc');
     if (jd && jd.value) $('ai-jd').value = jd.value;
-    var panel = document.querySelector('.ai-card');
-    if (panel) panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    document.getElementById('ai-section').scrollIntoView({ behavior: 'smooth', block: 'start' });
     $('ai-jd').focus();
+  }
+
+  function startSuggestion(company, role) {
+    $('company').value = company || '';
+    $('role').value = role || '';
+    resetForm();
+    $('company').value = company || '';
+    $('role').value = role || '';
+    document.getElementById('applications-section').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    $('applied-date').focus();
+  }
+
+  function scrollToId(id) {
+    var el = document.getElementById(id);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   async function deleteApp(id) {
@@ -393,20 +579,24 @@
   function setLoggedIn(user) {
     currentUser = user;
     if (user) {
-      if (authForm) authForm.hidden = true;
-      if (loggedInBox) loggedInBox.hidden = false;
+      var name = displayNameFromEmail(user.email || '');
+      var userNameEl = $('user-name');
+      if (userNameEl) userNameEl.textContent = name.full;
+      var avatarEl = $('user-avatar');
+      if (avatarEl) avatarEl.textContent = name.first.charAt(0).toUpperCase();
+      var welcomeEl = $('welcome-name');
+      if (welcomeEl) welcomeEl.textContent = name.first;
+      var profileEmail = $('profile-email');
+      if (profileEmail) profileEmail.textContent = user.email || '';
+      var userEmailEl = $('user-email');
       if (userEmailEl) userEmailEl.textContent = user.email || '';
-      if (authWrap) authWrap.hidden = true;
-      if (tracker) tracker.hidden = false;
-      var welcome = $('welcome-text');
-      if (welcome) welcome.textContent = 'Welcome, ' + (user.email || 'friend');
+      if (authView) authView.hidden = true;
+      if (appView) appView.hidden = false;
       loadApps();
       checkResume();
     } else {
-      if (authForm) authForm.hidden = false;
-      if (loggedInBox) loggedInBox.hidden = true;
-      if (authWrap) authWrap.hidden = false;
-      if (tracker) tracker.hidden = true;
+      if (authView) authView.hidden = false;
+      if (appView) appView.hidden = true;
       apps = [];
     }
   }
@@ -416,40 +606,100 @@
     setLoggedIn(null);
   }
 
-  // Auth: log in (submit) and sign up (button).
+  function setAuthMode(mode) {
+    authMode = mode;
+    if (mode === 'signup') {
+      authTitle.textContent = 'Create Account!';
+      authSubtitle.textContent = 'Sign up to start tracking your applications';
+      loginBtn.textContent = 'Create Account \u2192';
+      switchText.textContent = 'Already have an account?';
+      modeToggle.textContent = 'Log In';
+    } else {
+      authTitle.textContent = 'Welcome Back!';
+      authSubtitle.textContent = 'Sign in to continue to ApplyTrack AI';
+      loginBtn.textContent = 'Sign In \u2192';
+      switchText.textContent = 'Don\u2019t have an account?';
+      modeToggle.textContent = 'Sign Up';
+    }
+    if (authError) authError.hidden = true;
+    if (authInfo) authInfo.hidden = true;
+  }
+
+  // Auth: submit = Log in or Sign up, depending on the mode.
   if (authForm) authForm.addEventListener('submit', async function (e) {
     e.preventDefault();
     var email = $('auth-email').value.trim();
     var password = $('auth-password').value;
-    if (!email || !password) return;
+    if (!email || !password) { showAuthError('Enter your email and a password (at least 6 characters).'); return; }
     if (!supabaseClient) { showAuthError('Supabase did not load. Check your internet connection and refresh the page.'); return; }
+    if (authMode === 'signup') {
+      var sign = await supabaseClient.auth.signUp({ email: email, password: password });
+      if (sign.error) { showAuthError(friendlyAuthError(sign.error)); return; }
+      if (sign.data.user && !sign.data.session) {
+        showAuthInfo('Account created. Please check your email to confirm it, then log in.');
+        return;
+      }
+      showAuthInfo('Account created — you are logged in.');
+      setLoggedIn(sign.data.user);
+      return;
+    }
     var res = await supabaseClient.auth.signInWithPassword({ email: email, password: password });
     if (res.error) { showAuthError(friendlyAuthError(res.error)); return; }
-    authError.hidden = true;
-    authInfo.hidden = true;
+    if (authError) authError.hidden = true;
+    if (authInfo) authInfo.hidden = true;
     setLoggedIn(res.data.user);
   });
 
-  var signupBtn = $('signup-btn');
-  if (signupBtn) signupBtn.addEventListener('click', async function () {
-    var email = $('auth-email').value.trim();
-    var password = $('auth-password').value;
-    if (!email || !password) { showAuthError('Enter your email and a password (at least 6 characters), then tap Sign up.'); return; }
-    if (!supabaseClient) { showAuthError('Supabase did not load. Check your internet connection and refresh the page.'); return; }
-    var res = await supabaseClient.auth.signUp({ email: email, password: password });
-    if (res.error) { showAuthError(friendlyAuthError(res.error)); return; }
-    if (res.data.user && !res.data.session) {
-      showAuthInfo('Account created. Please check your email to confirm it, then log in.');
-      return;
-    }
-    showAuthInfo('Account created — you are logged in.');
-    setLoggedIn(res.data.user);
+  if (modeToggle) modeToggle.addEventListener('click', function () {
+    setAuthMode(authMode === 'login' ? 'signup' : 'login');
   });
+
+  var forgotBtn = $('forgot-btn');
+  if (forgotBtn) forgotBtn.addEventListener('click', function () {
+    showAuthInfo('Forgot your password? Password reset is not set up yet — ask the owner to reset it in Supabase for now.');
+  });
+  var googleBtn = $('google-btn');
+  if (googleBtn) googleBtn.addEventListener('click', function () { oauthNotReady('Google'); });
+  var githubBtn = $('github-btn');
+  if (githubBtn) githubBtn.addEventListener('click', function () { oauthNotReady('GitHub'); });
 
   var logoutBtn = $('logout-btn');
   if (logoutBtn) logoutBtn.addEventListener('click', doLogout);
   var logoutBtn2 = $('logout-btn-2');
   if (logoutBtn2) logoutBtn2.addEventListener('click', doLogout);
+  var logoutBtn3 = $('logout-btn-3');
+  if (logoutBtn3) logoutBtn3.addEventListener('click', doLogout);
+  var logoutNav = $('logout-nav');
+  if (logoutNav) logoutNav.addEventListener('click', doLogout);
+
+  // Sidebar nav: scroll to the matching section.
+  var sideNav = $('side-nav');
+  if (sideNav) sideNav.addEventListener('click', function (e) {
+    var btn = e.target.closest('[data-scroll]');
+    if (!btn) return;
+    document.querySelectorAll('#side-nav button').forEach(function (b) { b.classList.toggle('active', b === btn); });
+    scrollToId(btn.getAttribute('data-scroll'));
+  });
+
+  var bellBtn = $('bell-btn');
+  if (bellBtn) bellBtn.addEventListener('click', function () { scrollToId('applications-section'); });
+  var moreInsightsBtn = $('more-insights-btn');
+  if (moreInsightsBtn) moreInsightsBtn.addEventListener('click', function () { scrollToId('ai-section'); });
+  var viewTasksBtn = $('view-tasks-btn');
+  if (viewTasksBtn) viewTasksBtn.addEventListener('click', function () { scrollToId('applications-section'); });
+  var viewAllAppsBtn = $('view-all-apps-btn');
+  if (viewAllAppsBtn) viewAllAppsBtn.addEventListener('click', function () { scrollToId('applications-section'); });
+  var exploreBtn = $('explore-jobs-btn');
+  if (exploreBtn) exploreBtn.addEventListener('click', function () { scrollToId('applications-section'); });
+
+  // Theme toggle (Settings; in-memory only, resets on reload).
+  var themeBtn = $('theme-toggle');
+  if (themeBtn) themeBtn.addEventListener('click', function () {
+    var html = document.documentElement;
+    var dark = html.getAttribute('data-theme') === 'dark';
+    html.setAttribute('data-theme', dark ? 'light' : 'dark');
+    themeBtn.textContent = dark ? 'Toggle dark mode' : 'Toggle light mode';
+  });
 
   // Add / edit submit.
   if (form) form.addEventListener('submit', async function (e) {
@@ -461,11 +711,8 @@
     var appliedDate = $('applied-date').value;
     if (!company || !role || STATUSES.indexOf(status) === -1 || !appliedDate) return;
     var data = {
-      company: company,
-      role: role,
-      status: status,
-      applied_date: appliedDate,
-      deadline: $('deadline').value || null,
+      company: company, role: role, status: status,
+      applied_date: appliedDate, deadline: $('deadline').value || null,
       notes: $('notes').value.trim() || null
     };
     var res;
@@ -486,7 +733,7 @@
 
   if (cancelEditBtn) cancelEditBtn.addEventListener('click', resetForm);
 
-  // Edit / delete / AI buttons (event delegation, list is re-rendered).
+  // Edit / delete / AI / View buttons (event delegation).
   if (appsList) appsList.addEventListener('click', function (e) {
     var editBtn = e.target.closest('[data-edit]');
     if (editBtn) { startEdit(editBtn.getAttribute('data-edit')); return; }
@@ -495,21 +742,33 @@
     var delBtn = e.target.closest('[data-delete]');
     if (delBtn) deleteApp(delBtn.getAttribute('data-delete'));
   });
-
-  // Search + status filters.
-  if (searchInput) searchInput.addEventListener('input', function () {
-    searchText = searchInput.value;
-    renderList();
+  var recentRows = $('recent-rows');
+  if (recentRows) recentRows.addEventListener('click', function (e) {
+    var viewBtn = e.target.closest('[data-view]');
+    if (viewBtn) startEdit(viewBtn.getAttribute('data-view'));
   });
+  var suggList = $('suggestions-list');
+  if (suggList) suggList.addEventListener('click', function (e) {
+    var s = e.target.closest('[data-suggest-company]');
+    if (s) startSuggestion(s.getAttribute('data-suggest-company'), s.getAttribute('data-suggest-role'));
+  });
+
+  // Search (top bar + list) + status filters.
+  function applySearch(value) {
+    searchText = value;
+    if (searchInput && searchInput.value !== value) searchInput.value = value;
+    if (topSearch && topSearch.value !== value) topSearch.value = value;
+    renderList();
+  }
+  if (searchInput) searchInput.addEventListener('input', function () { applySearch(searchInput.value); });
+  if (topSearch) topSearch.addEventListener('input', function () { applySearch(topSearch.value); });
 
   var filtersEl = $('filters');
   if (filtersEl) filtersEl.addEventListener('click', function (e) {
     var btn = e.target.closest('[data-filter]');
     if (!btn) return;
     currentFilter = btn.getAttribute('data-filter');
-    document.querySelectorAll('.filter-btn').forEach(function (b) {
-      b.classList.toggle('active', b === btn);
-    });
+    document.querySelectorAll('.filter-btn').forEach(function (b) { b.classList.toggle('active', b === btn); });
     renderList();
   });
 
@@ -530,28 +789,18 @@
     var jd = $('ai-jd').value;
     var hidden = $('match-text');
     if (hidden) hidden.value = jd;
-    return {
-      jdText: jd,
-      skills: parseSkills($('skills-input').value),
-      company: $('ai-company').value,
-      role: $('ai-role').value
-    };
+    return { jdText: jd, skills: parseSkills($('skills-input').value), company: $('ai-company').value, role: $('ai-role').value };
   }
-
   function showResult(id, html) {
     var el = $(id);
     if (!el) return;
     el.hidden = false;
     el.innerHTML = html;
   }
-
   var matchBtn = $('match-btn');
   if (matchBtn) matchBtn.addEventListener('click', function () {
     var inp = getAIInputs();
-    if (!inp.jdText.trim()) {
-      showResult('match-result', '<p>Paste a job description first, then tap “Match score”.</p>');
-      return;
-    }
+    if (!inp.jdText.trim()) { showResult('match-result', '<p>Paste a job description first, then tap “Match score”.</p>'); return; }
     var m = computeMatch(inp.jdText, inp.skills);
     showResult('match-result',
       '<p><span class="match-score">' + m.score + ' / 100</span></p>' +
@@ -559,50 +808,37 @@
       '<p><strong>Missing skills:</strong> ' + (m.missing.length ? escapeHtml(m.missing.join(', ')) : 'None — all your skills found!') + '</p>' +
       '<p class="muted">Demo only — this compares against your skills list above, not Gemini yet.</p>');
   });
-
   var gapBtn = $('gap-btn');
   if (gapBtn) gapBtn.addEventListener('click', function () {
     var inp = getAIInputs();
-    if (!inp.jdText.trim()) {
-      showResult('gap-result', '<p>Paste a job description first, then tap “Skill gap analysis”.</p>');
-      return;
-    }
+    if (!inp.jdText.trim()) { showResult('gap-result', '<p>Paste a job description first, then tap “Skill gap analysis”.</p>'); return; }
     var g = skillGap(inp.jdText, inp.skills);
     var html = '<p><strong>Match: ' + g.score + ' / 100</strong></p>';
     if (!g.gaps.length) {
       html += '<p>No skill gaps — the job description mentions all your skills.</p>';
     } else {
       html += '<p><strong>Missing skills — learn these next:</strong></p><ul>' +
-        g.gaps.map(function (x) {
-          return '<li><strong>' + escapeHtml(x.skill) + '</strong> — ' + escapeHtml(x.learnNext) + '</li>';
-        }).join('') + '</ul>';
+        g.gaps.map(function (x) { return '<li><strong>' + escapeHtml(x.skill) + '</strong> — ' + escapeHtml(x.learnNext) + '</li>'; }).join('') + '</ul>';
     }
     if (g.matched.length) html += '<p><strong>You already have:</strong> ' + escapeHtml(g.matched.join(', ')) + '</p>';
     showResult('gap-result', html);
   });
-
   var coverBtn = $('cover-btn');
   if (coverBtn) coverBtn.addEventListener('click', function () {
     var inp = getAIInputs();
-    var letter = generateCoverLetter(inp);
     var box = $('cover-result');
     if (box) box.hidden = false;
     var out = $('cover-output');
-    if (out) out.value = letter;
+    if (out) out.value = generateCoverLetter(inp);
   });
-
   var copyCoverBtn = $('copy-cover-btn');
   if (copyCoverBtn) copyCoverBtn.addEventListener('click', function () {
     var out = $('cover-output');
     if (!out) return;
     out.select();
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(out.value);
-    } else if (document.execCommand) {
-      document.execCommand('copy');
-    }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(out.value);
+    else if (document.execCommand) document.execCommand('copy');
   });
-
   var interviewBtn = $('interview-btn');
   if (interviewBtn) interviewBtn.addEventListener('click', function () {
     var inp = getAIInputs();
@@ -612,14 +848,11 @@
       qs.map(function (q) { return '<li>' + escapeHtml(q) + '</li>'; }).join('') + '</ol>' +
       '<p class="muted">Tip: answer each one with a real project example.</p>');
   });
-
   var followupBtn = $('followup-btn');
   if (followupBtn) followupBtn.addEventListener('click', function () {
     var sel = $('followup-app');
     var chosen = null;
-    if (sel && sel.value) {
-      chosen = apps.find(function (x) { return x.id === sel.value; });
-    }
+    if (sel && sel.value) chosen = apps.find(function (x) { return x.id === sel.value; });
     if (!chosen) {
       var applied = apps.filter(function (x) { return x.status === 'Applied'; })
         .sort(function (a, b) { return (a.applied_date || '').localeCompare(b.applied_date || ''); });
@@ -642,7 +875,6 @@
     el.textContent = msg;
     el.hidden = false;
   }
-
   function resumeBucketError(error) {
     var m = String((error && error.message) || error || '');
     if (/bucket not found|not found|does not exist/i.test(m)) {
@@ -650,7 +882,6 @@
     }
     return 'Could not upload your resume: ' + m;
   }
-
   async function checkResume() {
     if (!currentUser || !supabaseClient) return;
     try {
@@ -660,7 +891,6 @@
       if (res.data && res.data.length > 0) resumeMsg('Your resume is saved in Supabase Storage.');
     } catch (e) { /* bucket may not exist yet — upload will show the friendly message */ }
   }
-
   var resumeUploadBtn = $('resume-upload-btn');
   if (resumeUploadBtn) resumeUploadBtn.addEventListener('click', async function () {
     var fileInput = $('resume-file');
@@ -677,7 +907,6 @@
     var btn = $('resume-download-btn');
     if (btn) btn.hidden = false;
   });
-
   var resumeDownloadBtn = $('resume-download-btn');
   if (resumeDownloadBtn) resumeDownloadBtn.addEventListener('click', async function () {
     if (!currentUser || !supabaseClient) return;
@@ -685,11 +914,20 @@
     if (res.error) { resumeMsg(resumeBucketError(res.error)); return; }
     var url = URL.createObjectURL(res.data);
     var a = document.createElement('a');
-    a.href = url;
-    a.download = 'resume.pdf';
-    a.click();
+    a.href = url; a.download = 'resume.pdf'; a.click();
     URL.revokeObjectURL(url);
   });
+
+  // Profile summary (updated on each render via loadApps -> render).
+  var origRender = render;
+  render = function () {
+    origRender();
+    var el = $('profile-summary');
+    if (el && currentUser) {
+      var stats = computeDashboardStats(apps);
+      el.textContent = stats.total + ' application(s) — ' + stats.shortlisted + ' shortlisted, ' + stats.inProgress + ' in progress, ' + stats.rejected + ' rejected. Success rate ' + stats.successRate + '%.';
+    }
+  };
 
   // On load: check for an existing session.
   if (supabaseClient) {
