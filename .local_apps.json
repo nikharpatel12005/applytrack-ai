@@ -1,0 +1,20 @@
+[
+  {
+    "user_id": "user123",
+    "application_id": "app-86444690",
+    "company": "Microsoft",
+    "role": "SDE Intern",
+    "status": "Interview",
+    "applied_date": "2026-12-10",
+    "deadline": "2026-12-22"
+  },
+  {
+    "user_id": "user123",
+    "application_id": "app-5bae5750",
+    "company": "Amazon",
+    "role": "SDE Intern",
+    "status": "Offer",
+    "applied_date": "2026-12-08",
+    "deadline": "2026-12-15"
+  }
+]
