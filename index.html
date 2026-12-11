@@ -3,68 +3,86 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ApplyTrack AI</title>
-  <meta name="description" content="ApplyTrack AI: track job applications, deadlines and a demo match score. Log in to see your applications — data is saved in Supabase.">
+  <title>ApplyTrack AI — Track every application. Never miss a deadline.</title>
+  <meta name="description" content="ApplyTrack AI: a cloud-native job application tracker. Log in, track applications and deadlines, and use AI tools for match score, skill gaps, cover letters and interview prep. Data is saved in Supabase.">
   <link rel="stylesheet" href="style.css">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 </head>
 <body>
   <header class="topbar">
     <div class="wrap topbar-inner">
-      <div>
-        <h1>ApplyTrack <span>AI</span></h1>
-        <p class="tagline">Track every application. Never miss a deadline.</p>
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">&#9728;</span>
+        <div>
+          <h1>ApplyTrack <span>AI</span></h1>
+          <p class="tagline">Track every application. Never miss a deadline.</p>
+        </div>
       </div>
-      <span class="demo-badge">LIVE</span>
+      <div class="topbar-actions">
+        <span class="demo-badge">LIVE</span>
+        <button class="theme-toggle" type="button" id="theme-toggle" aria-label="Toggle dark mode">&#9789;</button>
+      </div>
     </div>
   </header>
 
   <main class="wrap">
-    <!-- Auth -->
-    <section class="card" aria-label="Log in or sign up" id="auth-card">
-      <h2 id="auth-title">Log in</h2>
-      <p class="muted">Log in to see your applications. Data is saved in Supabase, not in this browser.</p>
-      <form id="auth-form">
-        <div class="field">
-          <label for="auth-email">Email</label>
-          <input id="auth-email" type="email" required placeholder="you@example.com" autocomplete="email">
+    <!-- Auth: modern centred login card, shown when logged out -->
+    <section class="auth-wrap" id="auth-wrap" aria-label="Log in or sign up">
+      <div class="auth-card card">
+        <div class="auth-logo" aria-hidden="true">&#9728;</div>
+        <h2 id="auth-title">Welcome back</h2>
+        <p class="muted auth-sub">Log in to see your applications.<br>Data is saved in Supabase, not in this browser.</p>
+        <form id="auth-form">
+          <div class="field">
+            <label for="auth-email">Email</label>
+            <input id="auth-email" type="email" required placeholder="you@example.com" autocomplete="email">
+          </div>
+          <div class="field">
+            <label for="auth-password">Password</label>
+            <input id="auth-password" type="password" required placeholder="Your password (at least 6 characters)" autocomplete="current-password" minlength="6">
+          </div>
+          <p class="error" id="auth-error" hidden></p>
+          <p class="muted auth-info" id="auth-info" hidden></p>
+          <button class="btn primary btn-block" type="submit" id="login-btn">Log in</button>
+          <button class="btn btn-block" type="button" id="signup-btn">Create account — Sign up</button>
+          <p class="muted auth-hint">New here? Enter your email and password, then tap <strong>Sign up</strong>.<br>Already have an account? Tap <strong>Log in</strong>.</p>
+        </form>
+        <div id="logged-in" hidden>
+          <p>Logged in as <strong id="user-email"></strong></p>
+          <button class="btn" type="button" id="logout-btn">Log out</button>
         </div>
-        <div class="field">
-          <label for="auth-password">Password</label>
-          <input id="auth-password" type="password" required placeholder="Your password" autocomplete="current-password" minlength="6">
-        </div>
-        <p class="error" id="auth-error" hidden></p>
-        <p class="muted" id="auth-info" hidden></p>
-        <div class="form-actions">
-          <button class="btn primary" type="submit" id="login-btn">Log in</button>
-          <button class="btn" type="button" id="signup-btn">Sign up</button>
-        </div>
-      </form>
-      <div id="logged-in" hidden>
-        <p>Logged in as <strong id="user-email"></strong></p>
-        <button class="btn" type="button" id="logout-btn">Log out</button>
       </div>
     </section>
 
     <!-- Tracker: hidden until logged in -->
     <div id="tracker" hidden>
-      <p class="demo-note">
-        <strong>Your applications are saved in Supabase.</strong>
-        Only you can see them. They stay saved when you log out and log back in.
-      </p>
+      <div class="welcome-bar">
+        <p><strong id="welcome-text">Your applications</strong> <span class="muted">— saved in Supabase, only you can see them.</span></p>
+        <button class="btn small" type="button" id="logout-btn-2">Log out</button>
+      </div>
 
       <!-- Dashboard -->
       <section class="card" aria-label="Dashboard">
         <h2>Dashboard</h2>
         <div class="kpis" id="kpis">
-          <div class="kpi"><span class="kpi-num" id="count-total">0</span><span class="kpi-label">Total</span></div>
-          <div class="kpi"><span class="kpi-num" id="count-applied">0</span><span class="kpi-label">Applied</span></div>
-          <div class="kpi"><span class="kpi-num" id="count-interview">0</span><span class="kpi-label">Interview</span></div>
-          <div class="kpi"><span class="kpi-num" id="count-offer">0</span><span class="kpi-label">Offer</span></div>
-          <div class="kpi"><span class="kpi-num" id="count-rejected">0</span><span class="kpi-label">Rejected</span></div>
+          <div class="kpi kpi-total"><span class="kpi-num" id="count-total">0</span><span class="kpi-label">Total</span></div>
+          <div class="kpi kpi-applied"><span class="kpi-num" id="count-applied">0</span><span class="kpi-label">Applied</span></div>
+          <div class="kpi kpi-interview"><span class="kpi-num" id="count-interview">0</span><span class="kpi-label">Interview</span></div>
+          <div class="kpi kpi-offer"><span class="kpi-num" id="count-offer">0</span><span class="kpi-label">Offer</span></div>
+          <div class="kpi kpi-rejected"><span class="kpi-num" id="count-rejected">0</span><span class="kpi-label">Rejected</span></div>
         </div>
-        <h3>Upcoming deadlines</h3>
-        <ul class="deadlines" id="deadlines"></ul>
+        <div class="dash-grid">
+          <div>
+            <h3>Applications by status</h3>
+            <div class="chart-box"><canvas id="status-chart" height="180" aria-label="Chart of applications by status"></canvas></div>
+            <p class="muted" id="chart-note" hidden>Chart needs internet — the counts above always work.</p>
+          </div>
+          <div>
+            <h3>Upcoming deadlines</h3>
+            <ul class="deadlines" id="deadlines"></ul>
+          </div>
+        </div>
       </section>
 
       <!-- Add / edit form -->
@@ -72,13 +90,15 @@
         <h2 id="form-title">Add application</h2>
         <form id="app-form">
           <input type="hidden" id="edit-id" value="">
-          <div class="field">
-            <label for="company">Company *</label>
-            <input id="company" type="text" required placeholder="e.g. Google" autocomplete="off">
-          </div>
-          <div class="field">
-            <label for="role">Role *</label>
-            <input id="role" type="text" required placeholder="e.g. Software Engineer Intern" autocomplete="off">
+          <div class="row-2">
+            <div class="field">
+              <label for="company">Company *</label>
+              <input id="company" type="text" required placeholder="e.g. Google" autocomplete="off">
+            </div>
+            <div class="field">
+              <label for="role">Role *</label>
+              <input id="role" type="text" required placeholder="e.g. Software Engineer Intern" autocomplete="off">
+            </div>
           </div>
           <div class="row">
             <div class="field">
@@ -115,16 +135,65 @@
         </form>
       </section>
 
-      <!-- Match score demo -->
-      <section class="card" aria-label="Demo match score">
-        <h2>Match score — demo</h2>
-        <p class="muted">Demo match score (sample skills, not Bedrock/Gemini yet). Paste a job description and see how it matches a sample skills list: Python, JavaScript, SQL, AWS, React.</p>
+      <!-- AI Tools -->
+      <section class="card ai-card" aria-label="AI Tools">
+        <h2>&#129302; AI Tools <span class="ai-tag">demo</span></h2>
+        <p class="muted">AI Tools (demo — keyword-based for now, Gemini API next). Everything here works in your browser, with no API key. Paste a job description, check your skills, and get a match score, skill gaps, a cover letter and interview questions.</p>
         <div class="field">
-          <label for="match-text">Job description</label>
-          <textarea id="match-text" rows="4" placeholder="Paste a job description here…"></textarea>
+          <label for="skills-input">Your skills (comma separated)</label>
+          <input id="skills-input" type="text" value="Python, JavaScript, SQL, AWS, React" autocomplete="off">
         </div>
-        <button class="btn primary" type="button" id="match-btn">Check match score</button>
-        <div id="match-result" class="match-result" hidden></div>
+        <div class="row-2">
+          <div class="field">
+            <label for="ai-company">Company</label>
+            <input id="ai-company" type="text" placeholder="e.g. Google" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="ai-role">Role</label>
+            <input id="ai-role" type="text" placeholder="e.g. Software Engineer Intern" autocomplete="off">
+          </div>
+        </div>
+        <div class="field">
+          <label for="ai-jd">Job description</label>
+          <textarea id="ai-jd" rows="4" placeholder="Paste the job description here…"></textarea>
+        </div>
+        <div class="ai-buttons">
+          <button class="btn primary" type="button" id="match-btn">Match score</button>
+          <button class="btn" type="button" id="gap-btn">Skill gap analysis</button>
+          <button class="btn" type="button" id="cover-btn">Cover letter</button>
+          <button class="btn" type="button" id="interview-btn">Interview questions</button>
+          <button class="btn" type="button" id="followup-btn">Smart follow-up</button>
+        </div>
+        <div id="match-result" class="ai-result" hidden></div>
+        <div id="gap-result" class="ai-result" hidden></div>
+        <div id="cover-result" class="ai-result" hidden>
+          <label for="cover-output"><strong>Your cover letter</strong> — edit it, then copy it.</label>
+          <textarea id="cover-output" rows="8"></textarea>
+          <div class="form-actions"><button class="btn small" type="button" id="copy-cover-btn">Copy cover letter</button></div>
+        </div>
+        <div id="interview-result" class="ai-result" hidden></div>
+        <div id="followup-result" class="ai-result" hidden></div>
+        <div class="field followup-field">
+          <label for="followup-app">Follow-up: pick an application</label>
+          <select id="followup-app"><option value="">— Use the oldest “Applied” application —</option></select>
+        </div>
+        <!-- Backwards-compatible match input (v1 id) -->
+        <textarea id="match-text" rows="1" hidden aria-hidden="true"></textarea>
+      </section>
+
+      <!-- Resume upload -->
+      <section class="card" aria-label="Resume">
+        <h2>Resume</h2>
+        <p class="muted">Upload your resume PDF (max 5 MB). It is stored privately in Supabase Storage, only you can see it.</p>
+        <div class="field">
+          <label for="resume-file">Resume PDF</label>
+          <input id="resume-file" type="file" accept="application/pdf,.pdf">
+        </div>
+        <div class="form-actions">
+          <button class="btn primary" type="button" id="resume-upload-btn">Upload resume</button>
+          <button class="btn" type="button" id="resume-download-btn" hidden>Download my resume</button>
+        </div>
+        <p class="muted" id="resume-status" hidden></p>
       </section>
 
       <!-- List -->
@@ -150,7 +219,7 @@
     </div>
 
     <footer class="muted footer">
-      ApplyTrack AI — login and data by Supabase. Full version (resume upload, real AI match, email reminders) is in progress.
+      ApplyTrack AI — a cloud-native app: hosted on Vercel, login + database + storage by Supabase, AI by Gemini (coming next). $0 on free tier.
     </footer>
   </main>
 
