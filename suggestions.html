@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Job Suggestions — ApplyTrack AI</title>
+  <meta name="description" content="ApplyTrack AI: a cloud-native job application tracker. Data is saved in Supabase.">
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body data-page="suggestions">
+  <div class="app-layout">
+      <aside class="sidebar" aria-label="Navigation">
+      <div class="side-logo"><span class="logo-mark" aria-hidden="true">&#128188;</span><span>ApplyTrack <span style="color:#c4b5fd">AI</span></span></div>
+      <nav class="side-nav" id="side-nav">
+        <a href="dashboard.html">💼 Dashboard</a>
+        <a href="applications.html">📋 My Applications</a>
+        <a href="ai.html">✦ AI Insights</a>
+        <a href="suggestions.html" class="active">🏠 Job Suggestions</a>
+        <a href="profile.html">👤 Profile</a>
+        <a href="settings.html">⚙️ Settings</a>
+        <button type="button" id="logout-nav">&#10162; Logout</button>
+      </nav>
+      <div class="side-promo">
+        <div class="robot" aria-hidden="true">&#129302;</div>
+        <p>Smarter Job Search<br>with AI &#8599;</p>
+      </div>
+    </aside>
+    <main class="main">
+<div class="topbar">
+        <div class="search-box">
+          <input id="top-search" type="search" placeholder="Search jobs, companies..." autocomplete="off" aria-label="Search jobs and companies">
+        </div>
+        <a class="bell" href="applications.html" aria-label="Upcoming deadlines">&#128276;<span class="badge" id="bell-count" hidden>0</span></a>
+        <span class="user-chip"><span class="avatar" id="user-avatar">N</span> <span id="user-name">Nikhar Patel</span></span>
+        <button class="btn small" type="button" id="logout-btn-2">Log out</button>
+      </div>
+
+<section class="card" id="suggestions-section" aria-label="Job Suggestions">
+        <h2>&#127968; Job Suggestions</h2>
+        <p class="muted">Based on the roles you have applied for. Tap a suggestion to start a new application for it.</p>
+        <div class="suggestion-cards" id="suggestions-list"></div>
+      </section>
+      <div class="card keep-going">
+        <div class="trophy" aria-hidden="true">&#127942;</div>
+        <h2>Keep Going!</h2>
+        <p>You&rsquo;re one step closer to your dream job!</p>
+        <a class="btn" href="applications.html">Explore Jobs &rarr;</a>
+      </div>
+
+<footer class="muted footer">
+        ApplyTrack AI — a cloud-native app: hosted on Vercel, login + database + storage by Supabase, AI by Gemini (coming next). $0 on free tier.
+      </footer>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

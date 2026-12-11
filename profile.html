@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Profile — ApplyTrack AI</title>
+  <meta name="description" content="ApplyTrack AI: a cloud-native job application tracker. Data is saved in Supabase.">
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body data-page="profile">
+  <div class="app-layout">
+      <aside class="sidebar" aria-label="Navigation">
+      <div class="side-logo"><span class="logo-mark" aria-hidden="true">&#128188;</span><span>ApplyTrack <span style="color:#c4b5fd">AI</span></span></div>
+      <nav class="side-nav" id="side-nav">
+        <a href="dashboard.html">💼 Dashboard</a>
+        <a href="applications.html">📋 My Applications</a>
+        <a href="ai.html">✦ AI Insights</a>
+        <a href="suggestions.html">🏠 Job Suggestions</a>
+        <a href="profile.html" class="active">👤 Profile</a>
+        <a href="settings.html">⚙️ Settings</a>
+        <button type="button" id="logout-nav">&#10162; Logout</button>
+      </nav>
+      <div class="side-promo">
+        <div class="robot" aria-hidden="true">&#129302;</div>
+        <p>Smarter Job Search<br>with AI &#8599;</p>
+      </div>
+    </aside>
+    <main class="main">
+<div class="topbar">
+        <div class="search-box">
+          <input id="top-search" type="search" placeholder="Search jobs, companies..." autocomplete="off" aria-label="Search jobs and companies">
+        </div>
+        <a class="bell" href="applications.html" aria-label="Upcoming deadlines">&#128276;<span class="badge" id="bell-count" hidden>0</span></a>
+        <span class="user-chip"><span class="avatar" id="user-avatar">N</span> <span id="user-name">Nikhar Patel</span></span>
+        <button class="btn small" type="button" id="logout-btn-2">Log out</button>
+      </div>
+
+<section class="card" id="profile-section" aria-label="Profile">
+        <h2>&#128100; Profile</h2>
+        <p>Logged in as <strong id="profile-email"></strong></p>
+        <p class="muted" id="profile-summary"></p>
+      </section>
+      <section class="card" id="resume-section" aria-label="Resume">
+        <h2>Resume</h2>
+        <p class="muted">Upload your resume PDF (max 5 MB). It is stored privately in Supabase Storage, only you can see it.</p>
+        <div class="field">
+          <label for="resume-file">Resume PDF</label>
+          <input id="resume-file" type="file" accept="application/pdf,.pdf">
+        </div>
+        <div class="form-actions">
+          <button class="btn primary" type="button" id="resume-upload-btn">Upload resume</button>
+          <button class="btn" type="button" id="resume-download-btn" hidden>Download my resume</button>
+        </div>
+        <p class="muted" id="resume-status" hidden></p>
+      </section>
+
+
+<footer class="muted footer">
+        ApplyTrack AI — a cloud-native app: hosted on Vercel, login + database + storage by Supabase, AI by Gemini (coming next). $0 on free tier.
+      </footer>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

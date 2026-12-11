@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>My Applications — ApplyTrack AI</title>
+  <meta name="description" content="ApplyTrack AI: a cloud-native job application tracker. Data is saved in Supabase.">
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body data-page="applications">
+  <div class="app-layout">
+      <aside class="sidebar" aria-label="Navigation">
+      <div class="side-logo"><span class="logo-mark" aria-hidden="true">&#128188;</span><span>ApplyTrack <span style="color:#c4b5fd">AI</span></span></div>
+      <nav class="side-nav" id="side-nav">
+        <a href="dashboard.html">💼 Dashboard</a>
+        <a href="applications.html" class="active">📋 My Applications</a>
+        <a href="ai.html">✦ AI Insights</a>
+        <a href="suggestions.html">🏠 Job Suggestions</a>
+        <a href="profile.html">👤 Profile</a>
+        <a href="settings.html">⚙️ Settings</a>
+        <button type="button" id="logout-nav">&#10162; Logout</button>
+      </nav>
+      <div class="side-promo">
+        <div class="robot" aria-hidden="true">&#129302;</div>
+        <p>Smarter Job Search<br>with AI &#8599;</p>
+      </div>
+    </aside>
+    <main class="main">
+<div class="topbar">
+        <div class="search-box">
+          <input id="top-search" type="search" placeholder="Search jobs, companies..." autocomplete="off" aria-label="Search jobs and companies">
+        </div>
+        <a class="bell" href="applications.html" aria-label="Upcoming deadlines">&#128276;<span class="badge" id="bell-count" hidden>0</span></a>
+        <span class="user-chip"><span class="avatar" id="user-avatar">N</span> <span id="user-name">Nikhar Patel</span></span>
+        <button class="btn small" type="button" id="logout-btn-2">Log out</button>
+      </div>
+
+<section class="card" id="applications-section" aria-label="Add or edit an application">
+        <h2 id="form-title">Add application</h2>
+        <form id="app-form">
+          <input type="hidden" id="edit-id" value="">
+          <div class="row-2">
+            <div class="field">
+              <label for="company">Company *</label>
+              <input id="company" type="text" required placeholder="e.g. Google" autocomplete="off">
+            </div>
+            <div class="field">
+              <label for="role">Role *</label>
+              <input id="role" type="text" required placeholder="e.g. Software Engineer Intern" autocomplete="off">
+            </div>
+          </div>
+          <div class="row">
+            <div class="field">
+              <label for="status">Status *</label>
+              <select id="status" required>
+                <option value="Applied">Applied</option>
+                <option value="Interview">Interview</option>
+                <option value="Offer">Offer</option>
+                <option value="Rejected">Rejected</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="applied-date">Applied date *</label>
+              <input id="applied-date" type="date" required>
+            </div>
+            <div class="field">
+              <label for="deadline">Deadline</label>
+              <input id="deadline" type="date">
+            </div>
+          </div>
+          <div class="field">
+            <label for="notes">Notes</label>
+            <input id="notes" type="text" placeholder="e.g. Referral from a friend" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="job-desc">Job description (optional — used for the demo match score)</label>
+            <textarea id="job-desc" rows="3" placeholder="Paste the job description here…"></textarea>
+          </div>
+          <p class="error" id="form-error" hidden></p>
+          <div class="form-actions">
+            <button class="btn primary" type="submit" id="submit-btn">Add application</button>
+            <button class="btn" type="button" id="cancel-edit" hidden>Cancel edit</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="card" id="applications-list-section" aria-label="Your applications">
+        <div class="list-head">
+          <h2>Your applications</h2>
+          <button class="btn" type="button" id="sample-btn">Load sample data</button>
+        </div>
+        <div class="field">
+          <label for="search">Search</label>
+          <input id="search" type="search" placeholder="Search company, role or notes…" autocomplete="off">
+        </div>
+        <div class="filters" id="filters" role="group" aria-label="Filter by status">
+          <button type="button" data-filter="All" class="filter-btn active">All</button>
+          <button type="button" data-filter="Applied" class="filter-btn">Applied</button>
+          <button type="button" data-filter="Interview" class="filter-btn">Interview</button>
+          <button type="button" data-filter="Offer" class="filter-btn">Offer</button>
+          <button type="button" data-filter="Rejected" class="filter-btn">Rejected</button>
+        </div>
+        <ul class="apps" id="apps"></ul>
+        <p class="muted" id="empty-msg" hidden>No applications match. Try a different search or filter.</p>
+        <h3>Upcoming deadlines</h3>
+        <ul class="deadlines" id="deadlines"></ul>
+      </section>
+
+<footer class="muted footer">
+        ApplyTrack AI — a cloud-native app: hosted on Vercel, login + database + storage by Supabase, AI by Gemini (coming next). $0 on free tier.
+      </footer>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

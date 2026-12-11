@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI Insights — ApplyTrack AI</title>
+  <meta name="description" content="ApplyTrack AI: a cloud-native job application tracker. Data is saved in Supabase.">
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body data-page="ai">
+  <div class="app-layout">
+      <aside class="sidebar" aria-label="Navigation">
+      <div class="side-logo"><span class="logo-mark" aria-hidden="true">&#128188;</span><span>ApplyTrack <span style="color:#c4b5fd">AI</span></span></div>
+      <nav class="side-nav" id="side-nav">
+        <a href="dashboard.html">💼 Dashboard</a>
+        <a href="applications.html">📋 My Applications</a>
+        <a href="ai.html" class="active">✦ AI Insights</a>
+        <a href="suggestions.html">🏠 Job Suggestions</a>
+        <a href="profile.html">👤 Profile</a>
+        <a href="settings.html">⚙️ Settings</a>
+        <button type="button" id="logout-nav">&#10162; Logout</button>
+      </nav>
+      <div class="side-promo">
+        <div class="robot" aria-hidden="true">&#129302;</div>
+        <p>Smarter Job Search<br>with AI &#8599;</p>
+      </div>
+    </aside>
+    <main class="main">
+<div class="topbar">
+        <div class="search-box">
+          <input id="top-search" type="search" placeholder="Search jobs, companies..." autocomplete="off" aria-label="Search jobs and companies">
+        </div>
+        <a class="bell" href="applications.html" aria-label="Upcoming deadlines">&#128276;<span class="badge" id="bell-count" hidden>0</span></a>
+        <span class="user-chip"><span class="avatar" id="user-avatar">N</span> <span id="user-name">Nikhar Patel</span></span>
+        <button class="btn small" type="button" id="logout-btn-2">Log out</button>
+      </div>
+
+<section class="card insights-card" aria-label="AI Insights">
+        <div class="card-head"><h2>&#10022; AI Insights</h2></div>
+        <ul id="ai-insights-list-2"></ul>
+        <p class="muted">Insights are computed from your real applications.</p>
+      </section>
+      <!-- AI Tools -->
+      <section class="card ai-card" id="ai-section" aria-label="AI Tools">
+        <h2>&#129302; AI Tools <span class="ai-tag">demo</span></h2>
+        <p class="muted">AI Tools (demo — keyword-based for now, Gemini API next). Everything here works in your browser, with no API key. Paste a job description, check your skills, and get a match score, skill gaps, a cover letter and interview questions.</p>
+        <div class="field">
+          <label for="skills-input">Your skills (comma separated)</label>
+          <input id="skills-input" type="text" value="Python, JavaScript, SQL, AWS, React" autocomplete="off">
+        </div>
+        <div class="row-2">
+          <div class="field">
+            <label for="ai-company">Company</label>
+            <input id="ai-company" type="text" placeholder="e.g. Google" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="ai-role">Role</label>
+            <input id="ai-role" type="text" placeholder="e.g. Software Engineer Intern" autocomplete="off">
+          </div>
+        </div>
+        <div class="field">
+          <label for="ai-jd">Job description</label>
+          <textarea id="ai-jd" rows="4" placeholder="Paste the job description here…"></textarea>
+        </div>
+        <div class="ai-buttons">
+          <button class="btn primary" type="button" id="match-btn">Match score</button>
+          <button class="btn" type="button" id="gap-btn">Skill gap analysis</button>
+          <button class="btn" type="button" id="cover-btn">Cover letter</button>
+          <button class="btn" type="button" id="interview-btn">Interview questions</button>
+          <button class="btn" type="button" id="followup-btn">Smart follow-up</button>
+        </div>
+        <div id="match-result" class="ai-result" hidden></div>
+        <div id="gap-result" class="ai-result" hidden></div>
+        <div id="cover-result" class="ai-result" hidden>
+          <label for="cover-output"><strong>Your cover letter</strong> — edit it, then copy it.</label>
+          <textarea id="cover-output" rows="8"></textarea>
+          <div class="form-actions"><button class="btn small" type="button" id="copy-cover-btn">Copy cover letter</button></div>
+        </div>
+        <div id="interview-result" class="ai-result" hidden></div>
+        <div id="followup-result" class="ai-result" hidden></div>
+        <div class="field followup-field">
+          <label for="followup-app">Follow-up: pick an application</label>
+          <select id="followup-app"><option value="">— Use the oldest “Applied” application —</option></select>
+        </div>
+        <textarea id="match-text" rows="1" hidden aria-hidden="true"></textarea>
+      </section>
+
+<footer class="muted footer">
+        ApplyTrack AI — a cloud-native app: hosted on Vercel, login + database + storage by Supabase, AI by Gemini (coming next). $0 on free tier.
+      </footer>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,4 +1,5 @@
-// ApplyTrack AI v3.2 — purple design like the reference images.
+// ApplyTrack AI v3.3 — purple design, REAL separate pages.
+// No hidden views: each page is its own HTML file.
 // Modern login + sidebar dashboard, 5 AI tools (demo, keyword-based), resume upload.
 // Data is saved in Supabase, not in this browser. No browser storage is used.
 // The key below is the Supabase PUBLISHABLE key — safe to use in a browser,
@@ -246,14 +247,19 @@
       computeDashboardStats: computeDashboardStats, generateInsights: generateInsights,
       buildTasks: buildTasks, buildSuggestions: buildSuggestions,
       displayNameFromEmail: displayNameFromEmail,
-      showView: function (name) { if (typeof window !== 'undefined' && window.__applytrackShowView) window.__applytrackShowView(name); },
-      getCurrentView: function () { return (typeof window !== 'undefined' && window.__applytrackCurrentView) || 'dashboard'; },
       SAMPLE_SKILLS: DEFAULT_SKILLS.slice(), DEFAULT_SKILLS: DEFAULT_SKILLS.slice()
     };
   }
 
   // ---------- Browser / Supabase wiring (only if a DOM is present) ----------
+  // v3.3: REAL separate pages. This one app.js is shared by all pages.
+  // It detects the page from <body data-page="..."> and only renders the
+  // parts that exist on that page. Every element lookup is guarded:
+  // a missing element must NEVER break the page or the sidebar links
+  // (which are plain <a href="..."> links and work even if JS fails).
   if (typeof document === 'undefined') return;
+
+  var PAGE = (document.body && document.body.getAttribute('data-page')) || 'index';
 
   var supabaseClient = null;
   if (typeof window !== 'undefined' && window.supabase && window.supabase.createClient) {
@@ -266,11 +272,13 @@
   var searchText = '';
   var statusChart = null;
   var authMode = 'login'; // 'login' or 'signup'
+  var urlParamsApplied = false;
 
   function $(id) { return document.getElementById(id); }
+  function params() {
+    try { return new URLSearchParams(window.location.search || ''); } catch (e) { return { get: function () { return null; } }; }
+  }
 
-  var authView = $('auth-view');
-  var appView = $('app-view');
   var authForm = $('auth-form');
   var authError = $('auth-error');
   var authInfo = $('auth-info');
@@ -369,17 +377,26 @@
     el.textContent = n > 0 ? '\u2191 +' + n + ' this week' : '';
   }
 
+  function insightsHtml() {
+    return generateInsights(apps).map(function (x) {
+      return '<li><span class="ico" aria-hidden="true">' + x.icon + '</span><span>' + escapeHtml(x.text) + '</span></li>';
+    }).join('');
+  }
+
+  // Dashboard page only (dashboard.html). Returns immediately elsewhere.
   function renderDashboard() {
+    var totalEl = $('count-total');
+    if (!totalEl) return;
     var stats = computeDashboardStats(apps);
-    $('count-total').textContent = stats.total;
-    $('count-shortlisted').textContent = stats.shortlisted;
-    $('count-inprogress').textContent = stats.inProgress;
-    $('count-rejected').textContent = stats.rejected;
+    totalEl.textContent = stats.total;
+    var sEl = $('count-shortlisted'); if (sEl) sEl.textContent = stats.shortlisted;
+    var pEl = $('count-inprogress'); if (pEl) pEl.textContent = stats.inProgress;
+    var rEl = $('count-rejected'); if (rEl) rEl.textContent = stats.rejected;
     setChange('change-total', stats.weekly.Total);
     setChange('change-shortlisted', stats.weekly.Shortlisted);
     setChange('change-inprogress', stats.weekly.InProgress);
     setChange('change-rejected', stats.weekly.Rejected);
-    $('success-rate').textContent = stats.successRate + '%';
+    var srEl = $('success-rate'); if (srEl) srEl.textContent = stats.successRate + '%';
     renderChart(stats);
     var legend = $('progress-legend');
     if (legend) {
@@ -388,25 +405,14 @@
         '<li><span class="dot" style="background:#3b82f6"></span> In Progress <span class="pct">' + stats.inProgressPct + '%</span></li>' +
         '<li><span class="dot" style="background:#d1d5db"></span> Rejected <span class="pct">' + stats.rejectedPct + '%</span></li>';
     }
-
-    // AI Insights from real data.
-    var insightsHtml = generateInsights(apps).map(function (x) {
-      return '<li><span class="ico" aria-hidden="true">' + x.icon + '</span><span>' + escapeHtml(x.text) + '</span></li>';
-    }).join('');
     var insightsEl = $('ai-insights-list');
-    if (insightsEl) insightsEl.innerHTML = insightsHtml;
-    var insightsEl2 = $('ai-insights-list-2');
-    if (insightsEl2) insightsEl2.innerHTML = insightsHtml;
-
-    // Upcoming tasks from real deadlines.
+    if (insightsEl) insightsEl.innerHTML = insightsHtml();
     var tasksEl = $('tasks-list');
     if (tasksEl) {
       tasksEl.innerHTML = buildTasks(apps).map(function (t) {
         return '<li><span class="task-dot" aria-hidden="true"></span><div><strong>' + escapeHtml(t.title) + '</strong><br><span class="task-due">' + escapeHtml(t.dueText) + '</span></div></li>';
       }).join('');
     }
-
-    // Bell count: deadlines in the next 7 days (or overdue).
     var bell = $('bell-count');
     if (bell) {
       var soon = apps.filter(function (a) {
@@ -416,8 +422,6 @@
       bell.textContent = String(soon);
       bell.hidden = soon === 0;
     }
-
-    // Recent applications table (latest 5 by applied date).
     var rowsEl = $('recent-rows');
     var recentEmpty = $('recent-empty');
     if (rowsEl) {
@@ -431,21 +435,25 @@
           '<td>' + escapeHtml(a.role) + '</td>' +
           '<td><span class="status status-' + a.status.toLowerCase() + '">' + escapeHtml(a.status) + '</span></td>' +
           '<td>' + escapeHtml(formatDate(a.applied_date)) + '</td>' +
-          '<td><button type="button" class="link-btn" data-view="' + escapeHtml(a.id) + '">View &rarr;</button></td></tr>';
+          '<td><a class="link-btn" href="applications.html?edit=' + encodeURIComponent(a.id) + '">View &rarr;</a></td></tr>';
       }).join('');
     }
+  }
 
-    // Job suggestions.
+  // Job Suggestions page only (suggestions.html).
+  function renderSuggestions() {
     var suggEl = $('suggestions-list');
-    if (suggEl) {
-      suggEl.innerHTML = buildSuggestions(apps).map(function (s) {
-        return '<div class="suggestion"><strong>' + escapeHtml(s.role) + '</strong><br><span class="muted">' + escapeHtml(s.company) + '</span>' +
-          '<p class="muted">' + escapeHtml(s.reason) + '</p>' +
-          '<button type="button" class="btn small primary" data-suggest-company="' + escapeHtml(s.company) + '" data-suggest-role="' + escapeHtml(s.role) + '">Apply here &rarr;</button></div>';
-      }).join('');
-    }
+    if (!suggEl) return;
+    suggEl.innerHTML = buildSuggestions(apps).map(function (s) {
+      return '<div class="suggestion"><strong>' + escapeHtml(s.role) + '</strong><br><span class="muted">' + escapeHtml(s.company) + '</span>' +
+        '<p class="muted">' + escapeHtml(s.reason) + '</p>' +
+        '<a class="btn small primary" href="applications.html?company=' + encodeURIComponent(s.company) + '&role=' + encodeURIComponent(s.role) + '">Apply here &rarr;</a></div>';
+    }).join('');
+  }
 
-    // Deadlines timeline (full list, soonest first).
+  // Applications page only (applications.html): deadlines timeline.
+  function renderDeadlines() {
+    if (!deadlinesEl) return;
     var withDeadlines = sortByDeadline(apps);
     if (withDeadlines.length === 0) {
       deadlinesEl.innerHTML = '<li>No deadlines yet — add a deadline when you add an application.</li>';
@@ -472,9 +480,11 @@
     sel.value = current;
   }
 
+  // Applications page only (applications.html): the full list.
   function renderList() {
+    if (!appsList) return;
     var filtered = getFiltered();
-    emptyMsg.hidden = filtered.length !== 0;
+    if (emptyMsg) emptyMsg.hidden = filtered.length !== 0;
     appsList.innerHTML = filtered.map(function (a) {
       var meta = 'Applied ' + escapeHtml(formatDate(a.applied_date)) +
         ' &middot; Deadline: ' + escapeHtml(formatDate(a.deadline));
@@ -485,175 +495,210 @@
         (a.notes ? '<p class="app-notes">' + escapeHtml(a.notes) + '</p>' : '') +
         '<div class="app-actions">' +
         '<button type="button" class="btn small" data-edit="' + escapeHtml(a.id) + '">Edit</button>' +
-        '<button type="button" class="btn small" data-ai="' + escapeHtml(a.id) + '">AI tools</button>' +
+        '<a class="btn small" href="ai.html?company=' + encodeURIComponent(a.company) + '&role=' + encodeURIComponent(a.role) + '">AI tools</a>' +
         '<button type="button" class="btn small danger-outline" data-delete="' + escapeHtml(a.id) + '">Delete</button>' +
         '</div></li>';
     }).join('');
-    sampleBtn.disabled = apps.length !== 0;
-    sampleBtn.textContent = apps.length === 0 ? 'Load sample data' : 'Sample data loaded';
+    if (sampleBtn) {
+      sampleBtn.disabled = apps.length !== 0;
+      sampleBtn.textContent = apps.length === 0 ? 'Load sample data' : 'Sample data loaded';
+    }
     renderFollowupSelect();
+  }
+
+  // Profile page only (profile.html).
+  function renderProfile() {
+    var el = $('profile-summary');
+    if (!el || !currentUser) return;
+    var stats = computeDashboardStats(apps);
+    el.textContent = stats.total + ' application(s) — ' + stats.shortlisted + ' shortlisted, ' + stats.inProgress + ' in progress, ' + stats.rejected + ' rejected. Success rate ' + stats.successRate + '%.';
+  }
+
+  // AI Insights page only (ai.html): the insights card.
+  function renderAIInsights() {
+    var el = $('ai-insights-list-2');
+    if (el) el.innerHTML = insightsHtml();
+    var el2 = $('ai-insights-list');
+    if (el2 && PAGE === 'ai') el2.innerHTML = insightsHtml();
   }
 
   function render() {
     renderDashboard();
     renderList();
+    renderDeadlines();
+    renderSuggestions();
+    renderFollowupSelect();
+    renderProfile();
+    renderAIInsights();
   }
 
   function resetForm() {
+    if (!form) return;
     form.reset();
-    editIdInput.value = '';
-    formTitle.textContent = 'Add application';
-    submitBtn.textContent = 'Add application';
-    cancelEditBtn.hidden = true;
-    formError.hidden = true;
+    if (editIdInput) editIdInput.value = '';
+    if (formTitle) formTitle.textContent = 'Add application';
+    if (submitBtn) submitBtn.textContent = 'Add application';
+    if (cancelEditBtn) cancelEditBtn.hidden = true;
+    if (formError) formError.hidden = true;
+  }
+
+  function fillForm(a) {
+    if (!form) return;
+    if (editIdInput) editIdInput.value = a.id;
+    var c = $('company'); if (c) c.value = a.company;
+    var r = $('role'); if (r) r.value = a.role;
+    var s = $('status'); if (s) s.value = a.status;
+    var ad = $('applied-date'); if (ad) ad.value = a.applied_date || '';
+    var dl = $('deadline'); if (dl) dl.value = a.deadline || '';
+    var n = $('notes'); if (n) n.value = a.notes || '';
+    if (formTitle) formTitle.textContent = 'Edit application';
+    if (submitBtn) submitBtn.textContent = 'Save changes';
+    if (cancelEditBtn) cancelEditBtn.hidden = false;
   }
 
   function startEdit(id) {
     var a = apps.find(function (x) { return x.id === id; });
     if (!a) return;
-    editIdInput.value = a.id;
-    $('company').value = a.company;
-    $('role').value = a.role;
-    $('status').value = a.status;
-    $('applied-date').value = a.applied_date || '';
-    $('deadline').value = a.deadline || '';
-    $('notes').value = a.notes || '';
-    formTitle.textContent = 'Edit application';
-    submitBtn.textContent = 'Save changes';
-    cancelEditBtn.hidden = false;
-    showView('applications');
-    $('company').focus();
+    if (PAGE !== 'applications') {
+      window.location.href = 'applications.html?edit=' + encodeURIComponent(id);
+      return;
+    }
+    fillForm(a);
+    var c = $('company'); if (c) c.focus();
   }
 
   function startAI(id) {
     var a = apps.find(function (x) { return x.id === id; });
     if (!a) return;
-    $('ai-company').value = a.company;
-    $('ai-role').value = a.role;
-    var jd = $('job-desc');
-    if (jd && jd.value) $('ai-jd').value = jd.value;
-    showView('ai');
-    $('ai-jd').focus();
+    window.location.href = 'ai.html?company=' + encodeURIComponent(a.company) + '&role=' + encodeURIComponent(a.role);
   }
 
-  function startSuggestion(company, role) {
-    $('company').value = company || '';
-    $('role').value = role || '';
-    resetForm();
-    $('company').value = company || '';
-    $('role').value = role || '';
-    showView('applications');
-    $('applied-date').focus();
+  // Prefill from ?edit= / ?company= / ?role= / ?q= in the URL (after data loads).
+  function applyUrlParams() {
+    if (urlParamsApplied) return;
+    urlParamsApplied = true;
+    var q = params();
+    if (PAGE === 'applications') {
+      var editId = q.get('edit');
+      if (editId) { startEdit(editId); return; }
+      var company = q.get('company');
+      var role = q.get('role');
+      var c = $('company'); if (c && company) c.value = company;
+      var r = $('role'); if (r && role) r.value = role;
+      var query = q.get('q');
+      if (query) {
+        searchText = query;
+        if (searchInput) searchInput.value = query;
+        if (topSearch) topSearch.value = query;
+        renderList();
+      }
+    }
+    if (PAGE === 'ai') {
+      var ac = $('ai-company'); if (ac && q.get('company')) ac.value = q.get('company');
+      var ar = $('ai-role'); if (ar && q.get('role')) ar.value = q.get('role');
+    }
   }
-
-  function scrollToId(id) {
-    var el = document.getElementById(id);
-    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }
-
-  // One view at a time: Dashboard / My Applications / AI Insights / Job Suggestions / Profile / Settings.
-  var VIEW_IDS = ['dashboard', 'applications', 'ai', 'suggestions', 'profile', 'settings'];
-  var currentView = 'dashboard';
-  function showView(name) {
-    if (VIEW_IDS.indexOf(name) === -1) name = 'dashboard';
-    currentView = name;
-    if (typeof window !== 'undefined') window.__applytrackCurrentView = name;
-    VIEW_IDS.forEach(function (v) {
-      var el = document.getElementById('view-' + v);
-      if (el) el.hidden = (v !== name);
-    });
-    document.querySelectorAll('#side-nav button[data-view]').forEach(function (b) {
-      b.classList.toggle('active', b.getAttribute('data-view') === name);
-    });
-    if (typeof window !== 'undefined') window.scrollTo(0, 0);
-    // The doughnut chart only draws correctly when its canvas is visible.
-    if (name === 'dashboard') renderDashboard();
-  }
-  if (typeof window !== 'undefined') window.__applytrackShowView = showView;
 
   async function deleteApp(id) {
     var a = apps.find(function (x) { return x.id === id; });
     if (!a) return;
     if (!window.confirm('Delete ' + a.company + ' — ' + a.role + '?')) return;
+    if (!supabaseClient) return;
     var res = await supabaseClient.from('applications').delete().eq('id', id);
     if (res.error) { alert('Could not delete: ' + res.error.message); return; }
-    if (editIdInput.value === id) resetForm();
+    if (editIdInput && editIdInput.value === id) resetForm();
     await loadApps();
   }
 
   async function loadApps() {
     if (!currentUser) { apps = []; render(); return; }
     if (!supabaseClient) {
-      formError.textContent = 'Supabase did not load. Check your internet connection and refresh the page.';
-      formError.hidden = false;
+      if (formError) {
+        formError.textContent = 'Supabase did not load. Check your internet connection and refresh the page.';
+        formError.hidden = false;
+      }
       return;
     }
     var res = await supabaseClient.from('applications')
       .select('*').eq('user_id', currentUser.id).order('deadline');
     if (res.error) {
-      formError.textContent = 'Could not load your applications: ' + res.error.message;
-      formError.hidden = false;
+      if (formError) {
+        formError.textContent = 'Could not load your applications: ' + res.error.message;
+        formError.hidden = false;
+      }
       return;
     }
     apps = res.data || [];
     render();
+    applyUrlParams();
+  }
+
+  function setUserBits(user) {
+    if (!user) return;
+    var name = displayNameFromEmail(user.email || '');
+    var userNameEl = $('user-name');
+    if (userNameEl) userNameEl.textContent = name.full;
+    var avatarEl = $('user-avatar');
+    if (avatarEl) avatarEl.textContent = name.first.charAt(0).toUpperCase();
+    var welcomeEl = $('welcome-name');
+    if (welcomeEl) welcomeEl.textContent = name.first;
+    var profileEmail = $('profile-email');
+    if (profileEmail) profileEmail.textContent = user.email || '';
   }
 
   function setLoggedIn(user) {
-    currentUser = user;
+    currentUser = user || null;
     if (user) {
-      var name = displayNameFromEmail(user.email || '');
-      var userNameEl = $('user-name');
-      if (userNameEl) userNameEl.textContent = name.full;
-      var avatarEl = $('user-avatar');
-      if (avatarEl) avatarEl.textContent = name.first.charAt(0).toUpperCase();
-      var welcomeEl = $('welcome-name');
-      if (welcomeEl) welcomeEl.textContent = name.first;
-      var profileEmail = $('profile-email');
-      if (profileEmail) profileEmail.textContent = user.email || '';
-      var userEmailEl = $('user-email');
-      if (userEmailEl) userEmailEl.textContent = user.email || '';
-      if (authView) authView.hidden = true;
-      if (appView) appView.hidden = false;
-      showView('dashboard');
+      setUserBits(user);
+      if (PAGE === 'index') {
+        // Already logged in: go to the real dashboard page.
+        window.location.href = 'dashboard.html';
+        return;
+      }
       loadApps();
-      checkResume();
+      if (PAGE === 'profile') checkResume();
     } else {
-      if (authView) authView.hidden = false;
-      if (appView) appView.hidden = true;
       apps = [];
+      if (PAGE !== 'index') {
+        // Not logged in: this page needs a login first.
+        window.location.href = 'index.html';
+      }
     }
   }
 
   function doLogout() {
     if (supabaseClient) supabaseClient.auth.signOut();
-    setLoggedIn(null);
+    currentUser = null;
+    window.location.href = 'index.html';
   }
 
   function setAuthMode(mode) {
     authMode = mode;
+    if (!authTitle) return;
     if (mode === 'signup') {
       authTitle.textContent = 'Create Account!';
-      authSubtitle.textContent = 'Sign up to start tracking your applications';
-      loginBtn.textContent = 'Create Account \u2192';
-      switchText.textContent = 'Already have an account?';
-      modeToggle.textContent = 'Log In';
+      if (authSubtitle) authSubtitle.textContent = 'Sign up to start tracking your applications';
+      if (loginBtn) loginBtn.textContent = 'Create Account \u2192';
+      if (switchText) switchText.textContent = 'Already have an account?';
+      if (modeToggle) modeToggle.textContent = 'Log In';
     } else {
       authTitle.textContent = 'Welcome Back!';
-      authSubtitle.textContent = 'Sign in to continue to ApplyTrack AI';
-      loginBtn.textContent = 'Sign In \u2192';
-      switchText.textContent = 'Don\u2019t have an account?';
-      modeToggle.textContent = 'Sign Up';
+      if (authSubtitle) authSubtitle.textContent = 'Sign in to continue to ApplyTrack AI';
+      if (loginBtn) loginBtn.textContent = 'Sign In \u2192';
+      if (switchText) switchText.textContent = 'Don\u2019t have an account?';
+      if (modeToggle) modeToggle.textContent = 'Sign Up';
     }
     if (authError) authError.hidden = true;
     if (authInfo) authInfo.hidden = true;
   }
 
-  // Auth: submit = Log in or Sign up, depending on the mode.
+  // Auth: submit = Log in or Sign up, depending on the mode. (index.html only)
   if (authForm) authForm.addEventListener('submit', async function (e) {
     e.preventDefault();
-    var email = $('auth-email').value.trim();
-    var password = $('auth-password').value;
+    var emailEl = $('auth-email');
+    var passEl = $('auth-password');
+    var email = emailEl ? emailEl.value.trim() : '';
+    var password = passEl ? passEl.value : '';
     if (!email || !password) { showAuthError('Enter your email and a password (at least 6 characters).'); return; }
     if (!supabaseClient) { showAuthError('Supabase did not load. Check your internet connection and refresh the page.'); return; }
     if (authMode === 'signup') {
@@ -687,37 +732,14 @@
   var githubBtn = $('github-btn');
   if (githubBtn) githubBtn.addEventListener('click', function () { oauthNotReady('GitHub'); });
 
-  var logoutBtn = $('logout-btn');
-  if (logoutBtn) logoutBtn.addEventListener('click', doLogout);
+  var logoutNav = $('logout-nav');
+  if (logoutNav) logoutNav.addEventListener('click', doLogout);
   var logoutBtn2 = $('logout-btn-2');
   if (logoutBtn2) logoutBtn2.addEventListener('click', doLogout);
   var logoutBtn3 = $('logout-btn-3');
   if (logoutBtn3) logoutBtn3.addEventListener('click', doLogout);
-  var logoutNav = $('logout-nav');
-  if (logoutNav) logoutNav.addEventListener('click', doLogout);
 
-  // Sidebar nav: switch to exactly one view at a time.
-  var sideNav = $('side-nav');
-  if (sideNav) sideNav.addEventListener('click', function (e) {
-    var btn = e.target.closest('[data-view]');
-    if (!btn) return;
-    showView(btn.getAttribute('data-view'));
-  });
-
-  var bellBtn = $('bell-btn');
-  if (bellBtn) bellBtn.addEventListener('click', function () { showView('applications'); });
-  var moreInsightsBtn = $('more-insights-btn');
-  if (moreInsightsBtn) moreInsightsBtn.addEventListener('click', function () { showView('ai'); });
-  var viewTasksBtn = $('view-tasks-btn');
-  if (viewTasksBtn) viewTasksBtn.addEventListener('click', function () { showView('applications'); });
-  var viewAllAppsBtn = $('view-all-apps-btn');
-  if (viewAllAppsBtn) viewAllAppsBtn.addEventListener('click', function () { showView('applications'); });
-  var exploreBtn = $('explore-jobs-btn');
-  if (exploreBtn) exploreBtn.addEventListener('click', function () { showView('suggestions'); });
-  var exploreBtn2 = $('explore-jobs-btn-2');
-  if (exploreBtn2) exploreBtn2.addEventListener('click', function () { showView('applications'); });
-
-  // Theme toggle (Settings; in-memory only, resets on reload).
+  // Theme toggle (settings.html; in-memory only, resets on reload).
   var themeBtn = $('theme-toggle');
   if (themeBtn) themeBtn.addEventListener('click', function () {
     var html = document.documentElement;
@@ -726,30 +748,38 @@
     themeBtn.textContent = dark ? 'Toggle dark mode' : 'Toggle light mode';
   });
 
-  // Add / edit submit.
+  // Add / edit submit. (applications.html only)
   if (form) form.addEventListener('submit', async function (e) {
     e.preventDefault();
     if (!currentUser) return;
-    var company = $('company').value.trim();
-    var role = $('role').value.trim();
-    var status = $('status').value;
-    var appliedDate = $('applied-date').value;
+    var companyEl = $('company');
+    var roleEl = $('role');
+    var statusEl = $('status');
+    var appliedEl = $('applied-date');
+    var company = companyEl ? companyEl.value.trim() : '';
+    var role = roleEl ? roleEl.value.trim() : '';
+    var status = statusEl ? statusEl.value : '';
+    var appliedDate = appliedEl ? appliedEl.value : '';
     if (!company || !role || STATUSES.indexOf(status) === -1 || !appliedDate) return;
+    var deadlineEl = $('deadline');
+    var notesEl = $('notes');
     var data = {
       company: company, role: role, status: status,
-      applied_date: appliedDate, deadline: $('deadline').value || null,
-      notes: $('notes').value.trim() || null
+      applied_date: appliedDate, deadline: deadlineEl && deadlineEl.value ? deadlineEl.value : null,
+      notes: notesEl && notesEl.value.trim() ? notesEl.value.trim() : null
     };
     var res;
-    if (editIdInput.value) {
+    if (editIdInput && editIdInput.value) {
       res = await supabaseClient.from('applications').update(data).eq('id', editIdInput.value);
     } else {
       data.user_id = currentUser.id;
       res = await supabaseClient.from('applications').insert(data);
     }
     if (res.error) {
-      formError.textContent = 'Could not save: ' + res.error.message;
-      formError.hidden = false;
+      if (formError) {
+        formError.textContent = 'Could not save: ' + res.error.message;
+        formError.hidden = false;
+      }
       return;
     }
     resetForm();
@@ -758,27 +788,16 @@
 
   if (cancelEditBtn) cancelEditBtn.addEventListener('click', resetForm);
 
-  // Edit / delete / AI / View buttons (event delegation).
+  // Edit / delete buttons in the applications list (event delegation).
   if (appsList) appsList.addEventListener('click', function (e) {
     var editBtn = e.target.closest('[data-edit]');
     if (editBtn) { startEdit(editBtn.getAttribute('data-edit')); return; }
-    var aiBtn = e.target.closest('[data-ai]');
-    if (aiBtn) { startAI(aiBtn.getAttribute('data-ai')); return; }
     var delBtn = e.target.closest('[data-delete]');
     if (delBtn) deleteApp(delBtn.getAttribute('data-delete'));
   });
-  var recentRows = $('recent-rows');
-  if (recentRows) recentRows.addEventListener('click', function (e) {
-    var viewBtn = e.target.closest('[data-view]');
-    if (viewBtn) startEdit(viewBtn.getAttribute('data-view'));
-  });
-  var suggList = $('suggestions-list');
-  if (suggList) suggList.addEventListener('click', function (e) {
-    var s = e.target.closest('[data-suggest-company]');
-    if (s) startSuggestion(s.getAttribute('data-suggest-company'), s.getAttribute('data-suggest-role'));
-  });
 
-  // Search (top bar + list) + status filters.
+  // Search: list search (applications.html) filters in place;
+  // top-bar search goes to applications.html?q=... from other pages.
   function applySearch(value) {
     searchText = value;
     if (searchInput && searchInput.value !== value) searchInput.value = value;
@@ -786,10 +805,16 @@
     renderList();
   }
   if (searchInput) searchInput.addEventListener('input', function () { applySearch(searchInput.value); });
-  if (topSearch) topSearch.addEventListener('input', function () {
-    if (topSearch.value.trim()) showView('applications');
-    applySearch(topSearch.value);
-  });
+  if (topSearch) {
+    topSearch.addEventListener('input', function () {
+      if (PAGE === 'applications') applySearch(topSearch.value);
+    });
+    topSearch.addEventListener('change', function () {
+      if (PAGE !== 'applications' && topSearch.value.trim()) {
+        window.location.href = 'applications.html?q=' + encodeURIComponent(topSearch.value.trim());
+      }
+    });
+  }
 
   var filtersEl = $('filters');
   if (filtersEl) filtersEl.addEventListener('click', function (e) {
@@ -812,12 +837,16 @@
     await loadApps();
   });
 
-  // ---------- AI Tools ----------
+  // ---------- AI Tools (ai.html only) ----------
   function getAIInputs() {
-    var jd = $('ai-jd').value;
+    var jdEl = $('ai-jd');
+    var jd = jdEl ? jdEl.value : '';
     var hidden = $('match-text');
     if (hidden) hidden.value = jd;
-    return { jdText: jd, skills: parseSkills($('skills-input').value), company: $('ai-company').value, role: $('ai-role').value };
+    var skillsEl = $('skills-input');
+    var companyEl = $('ai-company');
+    var roleEl = $('ai-role');
+    return { jdText: jd, skills: parseSkills(skillsEl ? skillsEl.value : ''), company: companyEl ? companyEl.value : '', role: roleEl ? roleEl.value : '' };
   }
   function showResult(id, html) {
     var el = $(id);
@@ -896,7 +925,7 @@
       '<p>' + escapeHtml(s.text) + '</p>');
   });
 
-  // ---------- Resume upload ----------
+  // ---------- Resume upload (profile.html only) ----------
   function resumeMsg(msg) {
     var el = $('resume-status');
     if (!el) return;
@@ -946,18 +975,9 @@
     URL.revokeObjectURL(url);
   });
 
-  // Profile summary (updated on each render via loadApps -> render).
-  var origRender = render;
-  render = function () {
-    origRender();
-    var el = $('profile-summary');
-    if (el && currentUser) {
-      var stats = computeDashboardStats(apps);
-      el.textContent = stats.total + ' application(s) — ' + stats.shortlisted + ' shortlisted, ' + stats.inProgress + ' in progress, ' + stats.rejected + ' rejected. Success rate ' + stats.successRate + '%.';
-    }
-  };
-
   // On load: check for an existing session.
+  // - index.html: logged in -> go to dashboard.html; logged out -> stay.
+  // - every other page: logged out -> go to index.html; logged in -> load data.
   if (supabaseClient) {
     supabaseClient.auth.getSession().then(function (res) {
       setLoggedIn(res.data && res.data.session ? res.data.session.user : null);

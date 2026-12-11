@@ -1,4 +1,4 @@
-/* ApplyTrack AI v3.2 — purple design like the reference images. Plain CSS, mobile-first. */
+/* ApplyTrack AI v3.3 — purple design, real separate pages. Plain CSS, mobile-first. */
 * { box-sizing: border-box; }
 :root {
   --purple: #6d28d9;
@@ -139,13 +139,13 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
   display: inline-flex; align-items: center; justify-content: center; font-size: 22px; flex-shrink: 0;
 }
 .side-nav { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
-.side-nav button {
+.side-nav button, .side-nav a {
   flex-shrink: 0; display: flex; align-items: center; gap: 8px;
   background: none; border: none; color: #ddd6fe; font-weight: 600; font-size: 14px;
-  padding: 10px 14px; border-radius: 12px; cursor: pointer; white-space: nowrap;
+  padding: 10px 14px; border-radius: 12px; cursor: pointer; white-space: nowrap; text-decoration: none;
 }
-.side-nav button.active { background: var(--purple-2); color: #fff; }
-.side-nav button:hover { background: rgba(124, 58, 237, 0.5); color: #fff; }
+.side-nav button.active, .side-nav a.active { background: var(--purple-2); color: #fff; }
+.side-nav button:hover, .side-nav a:hover { background: rgba(124, 58, 237, 0.5); color: #fff; }
 .side-promo {
   display: none; margin-top: 18px; background: rgba(124, 58, 237, 0.45);
   border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 16px; padding: 18px 14px; text-align: center;
@@ -153,12 +153,9 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 .side-promo .robot { font-size: 40px; }
 .side-promo p { margin: 8px 0 0; font-weight: 700; font-size: 14px; }
 .main { padding: 14px 16px 32px; max-width: 1080px; margin: 0 auto; }
-/* One view at a time — each view is a short page, not a long stack. */
-.view[hidden] { display: none; }
-.view .card { margin-bottom: 12px; }
-.view .card h2 { font-size: 19px; }
-#view-dashboard .welcome h2 { font-size: 26px; }
-#view-dashboard .stats { margin-bottom: 12px; }
+/* v3.3: real separate pages — no hidden views. Each page is short. */
+.welcome h2 { font-size: 26px; }
+.stats { margin-bottom: 12px; }
 .topbar {
   display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px;
 }
@@ -172,6 +169,7 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 .topbar .bell {
   position: relative; width: 48px; height: 48px; border-radius: 50%; border: 1px solid var(--border);
   background: var(--card); font-size: 20px; cursor: pointer; flex-shrink: 0;
+  display: inline-flex; align-items: center; justify-content: center; text-decoration: none;
 }
 .topbar .bell .badge {
   position: absolute; top: -2px; right: -2px; background: var(--red); color: #fff;
@@ -348,7 +346,7 @@ table.recent tr:last-child td { border-bottom: none; }
   .app-layout { display: grid; grid-template-columns: 240px 1fr; }
   .sidebar { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; padding: 20px 16px; }
   .side-nav { flex-direction: column; overflow: visible; margin-top: 8px; }
-  .side-nav button { width: 100%; justify-content: flex-start; padding: 12px 14px; }
+  .side-nav button, .side-nav a { width: 100%; justify-content: flex-start; padding: 12px 14px; }
   .side-promo { display: block; margin-top: auto; }
   .dash-grid { grid-template-columns: 1.1fr 1fr 1fr; }
   .dash-grid-2 { grid-template-columns: 1.6fr 1fr; }

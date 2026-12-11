@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dashboard — ApplyTrack AI</title>
+  <meta name="description" content="ApplyTrack AI: a cloud-native job application tracker. Data is saved in Supabase.">
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body data-page="dashboard">
+  <div class="app-layout">
+      <aside class="sidebar" aria-label="Navigation">
+      <div class="side-logo"><span class="logo-mark" aria-hidden="true">&#128188;</span><span>ApplyTrack <span style="color:#c4b5fd">AI</span></span></div>
+      <nav class="side-nav" id="side-nav">
+        <a href="dashboard.html" class="active">💼 Dashboard</a>
+        <a href="applications.html">📋 My Applications</a>
+        <a href="ai.html">✦ AI Insights</a>
+        <a href="suggestions.html">🏠 Job Suggestions</a>
+        <a href="profile.html">👤 Profile</a>
+        <a href="settings.html">⚙️ Settings</a>
+        <button type="button" id="logout-nav">&#10162; Logout</button>
+      </nav>
+      <div class="side-promo">
+        <div class="robot" aria-hidden="true">&#129302;</div>
+        <p>Smarter Job Search<br>with AI &#8599;</p>
+      </div>
+    </aside>
+    <main class="main">
+<div class="topbar">
+        <div class="search-box">
+          <input id="top-search" type="search" placeholder="Search jobs, companies..." autocomplete="off" aria-label="Search jobs and companies">
+        </div>
+        <a class="bell" href="applications.html" aria-label="Upcoming deadlines">&#128276;<span class="badge" id="bell-count" hidden>0</span></a>
+        <span class="user-chip"><span class="avatar" id="user-avatar">N</span> <span id="user-name">Nikhar Patel</span></span>
+        <button class="btn small" type="button" id="logout-btn-2">Log out</button>
+      </div>
+
+<div class="welcome">
+        <h2>Welcome back, <span id="welcome-name">Nikhar</span>! &#128075;<span class="dream-tag">&#10022; Dream Job</span></h2>
+        <p>Track your applications, get AI-powered insights, and land your dream job.</p>
+      </div>
+
+      <!-- Dashboard -->
+      <section id="dashboard-section" aria-label="Dashboard">
+        <div class="stats" id="stats">
+          <div class="stat stat-total"><span class="stat-icon" aria-hidden="true">&#128188;</span><div><span class="stat-num" id="count-total">0</span><div class="stat-label">Total Applications</div></div><span class="stat-change up" id="change-total"></span></div>
+          <div class="stat stat-short"><span class="stat-icon" aria-hidden="true">&#10003;</span><div><span class="stat-num" id="count-shortlisted">0</span><div class="stat-label">Shortlisted</div></div><span class="stat-change up" id="change-shortlisted"></span></div>
+          <div class="stat stat-prog"><span class="stat-icon" aria-hidden="true">&#9200;</span><div><span class="stat-num" id="count-inprogress">0</span><div class="stat-label">In Progress</div></div><span class="stat-change up" id="change-inprogress"></span></div>
+          <div class="stat stat-rej"><span class="stat-icon" aria-hidden="true">&#10005;</span><div><span class="stat-num" id="count-rejected">0</span><div class="stat-label">Rejected</div></div><span class="stat-change down" id="change-rejected"></span></div>
+        </div>
+
+        <div class="dash-grid">
+          <div class="card">
+            <div class="card-head"><h2>&#128202; Application Progress</h2><span class="muted">Last 30 Days</span></div>
+            <div class="donut-wrap">
+              <canvas id="status-chart" height="200" aria-label="Chart of applications by status"></canvas>
+              <div class="donut-centre"><span class="big" id="success-rate">0%</span><span class="small">Success Rate</span></div>
+            </div>
+            <ul class="legend" id="progress-legend"></ul>
+            <p class="muted" id="chart-note" hidden>Chart needs internet — the counts above always work.</p>
+          </div>
+
+          <div class="card insights-card">
+            <div class="card-head"><h2>&#10022; AI Insights</h2></div>
+            <ul id="ai-insights-list"></ul>
+            <a class="btn primary btn-block" href="ai.html" style="display:block;text-align:center;text-decoration:none;">View More Insights &rarr;</a>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><h2>&#128197; Upcoming Tasks</h2><a class="link-btn" href="applications.html">View All &rarr;</a></div>
+            <ul class="tasks" id="tasks-list"></ul>
+          </div>
+        </div>
+
+        <div class="dash-grid dash-grid-2">
+          <div class="card">
+            <div class="card-head"><h2>&#128188; Recent Applications</h2><a class="link-btn" href="applications.html">View All &rarr;</a></div>
+            <div class="table-wrap">
+              <table class="recent">
+                <thead><tr><th>Company</th><th>Role</th><th>Status</th><th>Applied On</th><th>Action</th></tr></thead>
+                <tbody id="recent-rows"></tbody>
+              </table>
+            </div>
+            <p class="muted" id="recent-empty" hidden>No applications yet — add one in My Applications, or load sample data.</p>
+          </div>
+          <div class="card keep-going">
+            <div class="trophy" aria-hidden="true">&#127942;</div>
+            <h2>Keep Going!</h2>
+            <p>You&rsquo;re one step closer to your dream job!</p>
+            <a class="btn" href="suggestions.html">Explore Jobs &rarr;</a>
+          </div>
+        </div>
+      </section>
+
+<footer class="muted footer">
+        ApplyTrack AI — a cloud-native app: hosted on Vercel, login + database + storage by Supabase, AI by Gemini (coming next). $0 on free tier.
+      </footer>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
