@@ -1,4 +1,4 @@
-// ApplyTrack AI v3 — purple design like the reference images.
+// ApplyTrack AI v3.2 — purple design like the reference images.
 // Modern login + sidebar dashboard, 5 AI tools (demo, keyword-based), resume upload.
 // Data is saved in Supabase, not in this browser. No browser storage is used.
 // The key below is the Supabase PUBLISHABLE key — safe to use in a browser,
