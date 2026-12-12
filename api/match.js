@@ -1,4 +1,4 @@
-// ApplyTrack AI v3.4 — serverless Gemini AI (Match Score only).
+// ApplyTrack AI v3.4.1 — serverless Gemini AI (Match Score only).
 // Vercel Serverless Function: POST /api/match
 // The Gemini API key is NEVER in this file. It lives in the Vercel
 // environment variable GEMINI_API_KEY (Dashboard > Settings > Environment
@@ -6,7 +6,7 @@
 // and the browser falls back to the keyword demo score.
 
 var GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
-var MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+var MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash'];
 
 function send(res, status, body) {
   res.status(status);
@@ -76,8 +76,10 @@ export default async function handler(req, res) {
 
   var prompt = buildPrompt(jobDescription, skills, company, role);
 
-  // Try gemini-2.5-flash first; if that model is not found (404),
-  // fall back to gemini-2.0-flash. No other model names are used.
+  // Try models in order; if a model is not found (404), try the next one.
+  // Any other Gemini error is reported with its status code (no key leaked)
+  // so the cause can be diagnosed: 400 = bad request, 403 = key/API not
+  // enabled, 404 = model not found, 429 = free-tier quota used up.
   var lastStatus = 0;
   for (var i = 0; i < MODELS.length; i++) {
     var model = MODELS[i];
@@ -88,12 +90,13 @@ export default async function handler(req, res) {
       // Network / fetch failure talking to Gemini.
       return send(res, 502, { error: 'AI_FAILED' });
     }
-    if (geminiRes.status === 404 && i === 0) {
-      lastStatus = 404;
-      continue; // Try the fallback model.
+    lastStatus = geminiRes.status;
+    if (geminiRes.status === 404 && i < MODELS.length - 1) {
+      continue; // Try the next model.
     }
     if (!geminiRes.ok) {
-      return send(res, 502, { error: 'AI_FAILED' });
+      console.log('Gemini error', model, geminiRes.status);
+      return send(res, 502, { error: 'AI_FAILED', geminiStatus: geminiRes.status });
     }
     var data;
     try {
@@ -134,6 +137,6 @@ export default async function handler(req, res) {
       summary: summary
     });
   }
-  // Both models returned 404 (or the loop fell through).
-  return send(res, 502, { error: 'AI_FAILED' });
+  // All models returned 404.
+  return send(res, 502, { error: 'AI_FAILED', geminiStatus: lastStatus || 404 });
 }
