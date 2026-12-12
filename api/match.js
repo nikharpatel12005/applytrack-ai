@@ -1,4 +1,4 @@
-// ApplyTrack AI v3.4.1 — serverless Gemini AI (Match Score only).
+// ApplyTrack AI v3.4.2 — serverless Gemini AI (Match Score only).
 // Vercel Serverless Function: POST /api/match
 // The Gemini API key is NEVER in this file. It lives in the Vercel
 // environment variable GEMINI_API_KEY (Dashboard > Settings > Environment
@@ -6,7 +6,29 @@
 // and the browser falls back to the keyword demo score.
 
 var GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
-var MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash'];
+var MODELS = ['gemini-4-hydrogen', 'gemini-3-flash', 'gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash'];
+
+// Ask Gemini which models actually exist for this key, and prefer a
+// "flash" one. This adapts when Google renames models (e.g. Gemini 4),
+// instead of hard-coding a name that may no longer exist.
+async function discoverModels(apiKey) {
+  try {
+    var res = await fetch(GEMINI_BASE + '?key=' + encodeURIComponent(apiKey) + '&pageSize=50');
+    if (!res.ok) return [];
+    var data = await res.json();
+    var names = (data.models || []).map(function (m) {
+      var n = String(m.name || '');
+      return n.replace(/^models\//, '');
+    }).filter(function (n) {
+      return n && n.indexOf('embedding') === -1 && n.indexOf('image') === -1;
+    });
+    var flash = names.filter(function (n) { return n.indexOf('flash') !== -1; });
+    var rest = names.filter(function (n) { return n.indexOf('flash') === -1; });
+    return flash.concat(rest);
+  } catch (e) {
+    return [];
+  }
+}
 
 function send(res, status, body) {
   res.status(status);
@@ -80,9 +102,16 @@ export default async function handler(req, res) {
   // Any other Gemini error is reported with its status code (no key leaked)
   // so the cause can be diagnosed: 400 = bad request, 403 = key/API not
   // enabled, 404 = model not found, 429 = free-tier quota used up.
+  // First ask Gemini which models exist for this key, then fall back to
+  // the hard-coded list.
+  var discovered = await discoverModels(apiKey);
+  var modelsToTry = [];
+  discovered.concat(MODELS).forEach(function (m) {
+    if (modelsToTry.indexOf(m) === -1) modelsToTry.push(m);
+  });
   var lastStatus = 0;
-  for (var i = 0; i < MODELS.length; i++) {
-    var model = MODELS[i];
+  for (var i = 0; i < modelsToTry.length; i++) {
+    var model = modelsToTry[i];
     var geminiRes;
     try {
       geminiRes = await callGemini(apiKey, model, prompt);
@@ -91,7 +120,7 @@ export default async function handler(req, res) {
       return send(res, 502, { error: 'AI_FAILED' });
     }
     lastStatus = geminiRes.status;
-    if (geminiRes.status === 404 && i < MODELS.length - 1) {
+    if (geminiRes.status === 404 && i < modelsToTry.length - 1) {
       continue; // Try the next model.
     }
     if (!geminiRes.ok) {
