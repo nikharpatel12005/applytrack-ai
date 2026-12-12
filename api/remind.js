@@ -1,4 +1,4 @@
-// ApplyTrack AI v3.5 — scheduled cloud email reminders.
+// ApplyTrack AI v3.5.1 — scheduled cloud email reminders.
 // Vercel Serverless Function: GET /api/remind (called daily by Vercel Cron).
 // Finds applications still "Applied" 3+ days after applying and emails
 // each user ONE reminder listing them, via Resend (free tier).
@@ -72,7 +72,9 @@ export default async function handler(req, res) {
     return send(res, 502, { error: 'REMIND_FAILED', reason: 'supabase_fetch_failed' });
   }
   if (!appsRes.ok) {
-    return send(res, 502, { error: 'REMIND_FAILED', reason: 'supabase_fetch_failed' });
+    var sbText = '';
+    try { sbText = (await appsRes.text()).slice(0, 200); } catch (e) {}
+    return send(res, 502, { error: 'REMIND_FAILED', reason: 'supabase_fetch_failed', supabaseStatus: appsRes.status, supabaseError: sbText });
   }
   var apps;
   try {
