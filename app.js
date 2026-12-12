@@ -1,6 +1,7 @@
-// ApplyTrack AI v3.3.1 — purple design, REAL separate pages.
+// ApplyTrack AI v3.4 — purple design, REAL separate pages.
 // No hidden views: each page is its own HTML file.
-// Modern login + sidebar dashboard, 5 AI tools (demo, keyword-based), resume upload.
+// Modern login + sidebar dashboard, 5 AI tools (Match Score is real Gemini AI
+// via the serverless function /api/match; the other 4 are keyword-based demo), resume upload.
 // Data is saved in Supabase, not in this browser. No browser storage is used.
 // The key below is the Supabase PUBLISHABLE key — safe to use in a browser,
 // and Row Level Security makes sure each user only sees their own applications.
@@ -51,6 +52,32 @@
     var missing = list.filter(function (s) { return matched.indexOf(s) === -1; });
     var score = list.length ? Math.round((matched.length / list.length) * 100) : 0;
     return { score: score, matched: matched, missing: missing, skills: list };
+  }
+
+  // ---------- Real AI Match Score (v3.4, serverless Gemini) ----------
+  // Calls the Vercel Serverless Function /api/match, which holds the
+  // Gemini API key in the Vercel env var GEMINI_API_KEY. The key is
+  // NEVER in this file or in the browser. On any failure this throws
+  // an Error whose message is the API error code (e.g. AI_NOT_CONFIGURED
+  // or AI_FAILED), and the caller falls back to the keyword demo score.
+  async function fetchRealMatch(opts) {
+    opts = opts || {};
+    var res = await fetch('/api/match', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        jobDescription: String(opts.jdText || ''),
+        skills: opts.skills || [],
+        company: opts.company || '',
+        role: opts.role || ''
+      })
+    });
+    var data = null;
+    try { data = await res.json(); } catch (e) { data = null; }
+    if (!res.ok || !data || data.source !== 'gemini') {
+      throw new Error((data && data.error) || 'AI_FAILED');
+    }
+    return data;
   }
 
   function skillGap(jdText, skills) {
@@ -241,6 +268,7 @@
     window.__applytrack = {
       computeCounts: computeCounts, sortByDeadline: sortByDeadline,
       computeMatch: computeMatch, skillGap: skillGap, parseSkills: parseSkills,
+      fetchRealMatch: fetchRealMatch,
       generateCoverLetter: generateCoverLetter,
       generateInterviewQuestions: generateInterviewQuestions,
       followUpSuggestion: followUpSuggestion, daysLeft: daysLeft,
@@ -854,16 +882,34 @@
     el.hidden = false;
     el.innerHTML = html;
   }
-  var matchBtn = $('match-btn');
-  if (matchBtn) matchBtn.addEventListener('click', function () {
-    var inp = getAIInputs();
-    if (!inp.jdText.trim()) { showResult('match-result', '<p>Paste a job description first, then tap “Match score”.</p>'); return; }
+  function renderDemoMatch(inp) {
     var m = computeMatch(inp.jdText, inp.skills);
     showResult('match-result',
       '<p><span class="match-score">' + m.score + ' / 100</span></p>' +
       '<p><strong>Matched skills:</strong> ' + (m.matched.length ? escapeHtml(m.matched.join(', ')) : 'None') + '</p>' +
       '<p><strong>Missing skills:</strong> ' + (m.missing.length ? escapeHtml(m.missing.join(', ')) : 'None — all your skills found!') + '</p>' +
-      '<p class="muted">Demo only — this compares against your skills list above, not Gemini yet.</p>');
+      '<p class="muted">Demo score — keyword-based (Gemini not set up / unavailable). It only checks whether your listed skills appear in the job description.</p>');
+  }
+  var matchBtn = $('match-btn');
+  if (matchBtn) matchBtn.addEventListener('click', async function () {
+    var inp = getAIInputs();
+    if (!inp.jdText.trim()) { showResult('match-result', '<p>Paste a job description first, then tap “Match score”.</p>'); return; }
+    showResult('match-result', '<p>Checking with Gemini AI…</p>');
+    try {
+      var real = await fetchRealMatch(inp);
+      var html = '<p><span class="match-score">' + real.score + ' / 100</span> <span class="ai-tag">Real AI &bull; Gemini</span></p>';
+      if (real.summary) html += '<p>' + escapeHtml(real.summary) + '</p>';
+      html += '<p><strong>Missing skills:</strong> ' + (real.missingSkills && real.missingSkills.length ? escapeHtml(real.missingSkills.join(', ')) : 'None — Gemini found all your skills in this job.') + '</p>';
+      if (real.suggestions && real.suggestions.length) {
+        html += '<p><strong>What to do next:</strong></p><ul>' +
+          real.suggestions.map(function (s) { return '<li>' + escapeHtml(s) + '</li>'; }).join('') + '</ul>';
+      }
+      showResult('match-result', html);
+    } catch (e) {
+      // Gemini not set up, failed, or no network — fall back to the
+      // keyword demo score, and label it honestly as a demo.
+      renderDemoMatch(inp);
+    }
   });
   var gapBtn = $('gap-btn');
   if (gapBtn) gapBtn.addEventListener('click', function () {
