@@ -1,4 +1,4 @@
-// ApplyTrack AI v3.4.2 — serverless Gemini AI (Match Score only).
+// ApplyTrack AI v3.4.3 — serverless Gemini AI (Match Score only).
 // Vercel Serverless Function: POST /api/match
 // The Gemini API key is NEVER in this file. It lives in the Vercel
 // environment variable GEMINI_API_KEY (Dashboard > Settings > Environment
@@ -43,14 +43,16 @@ function stripFences(text) {
   return t;
 }
 
-async function callGemini(apiKey, model, prompt) {
+async function callGemini(apiKey, model, prompt, useJsonMime) {
   var url = GEMINI_BASE + '/' + model + ':generateContent?key=' + encodeURIComponent(apiKey);
+  var config = { temperature: 0.2 };
+  if (useJsonMime !== false) config.responseMimeType = 'application/json';
   var res = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: { responseMimeType: 'application/json', temperature: 0.2 }
+      generationConfig: config
     })
   });
   return res;
@@ -123,9 +125,21 @@ export default async function handler(req, res) {
     if (geminiRes.status === 404 && i < modelsToTry.length - 1) {
       continue; // Try the next model.
     }
+    // Some newer models reject responseMimeType: 'application/json' with
+    // a 400 — retry the same model once without it (we parse JSON from
+    // the plain text reply instead).
+    if (geminiRes.status === 400) {
+      try {
+        var retryRes = await callGemini(apiKey, model, prompt, false);
+        if (retryRes.ok || retryRes.status !== 400) geminiRes = retryRes;
+      } catch (e) { /* keep the original 400 response */ }
+      lastStatus = geminiRes.status;
+    }
     if (!geminiRes.ok) {
-      console.log('Gemini error', model, geminiRes.status);
-      return send(res, 502, { error: 'AI_FAILED', geminiStatus: geminiRes.status });
+      var errText = '';
+      try { errText = (await geminiRes.text()).slice(0, 300); } catch (e) { errText = ''; }
+      console.log('Gemini error', model, geminiRes.status, errText);
+      return send(res, 502, { error: 'AI_FAILED', geminiStatus: geminiRes.status, geminiError: errText });
     }
     var data;
     try {
