@@ -1,4 +1,4 @@
-// ApplyTrack AI v3.4.3 — serverless Gemini AI (Match Score only).
+// ApplyTrack AI v3.4.4 — serverless Gemini AI (Match Score only).
 // Vercel Serverless Function: POST /api/match
 // The Gemini API key is NEVER in this file. It lives in the Vercel
 // environment variable GEMINI_API_KEY (Dashboard > Settings > Environment
@@ -16,15 +16,25 @@ async function discoverModels(apiKey) {
     var res = await fetch(GEMINI_BASE + '?key=' + encodeURIComponent(apiKey) + '&pageSize=50');
     if (!res.ok) return [];
     var data = await res.json();
-    var names = (data.models || []).map(function (m) {
+    var names = (data.models || []).filter(function (m) {
+      // Only models that can actually generate text content.
+      var methods = m.supportedGenerationMethods || [];
+      if (methods.length && methods.indexOf('generateContent') === -1) return false;
+      var n = String(m.name || '').toLowerCase();
+      // Skip speech/audio/image/embedding/live models — they cannot
+      // answer a text prompt (a TTS model was picked once by mistake).
+      if (n.indexOf('tts') !== -1 || n.indexOf('audio') !== -1 ||
+          n.indexOf('image') !== -1 || n.indexOf('embedding') !== -1 ||
+          n.indexOf('live') !== -1) return false;
+      return true;
+    }).map(function (m) {
       var n = String(m.name || '');
       return n.replace(/^models\//, '');
-    }).filter(function (n) {
-      return n && n.indexOf('embedding') === -1 && n.indexOf('image') === -1;
-    });
-    var flash = names.filter(function (n) { return n.indexOf('flash') !== -1; });
+    }).filter(function (n) { return n; });
+    var flash = names.filter(function (n) { return n.indexOf('flash') !== -1 && n.indexOf('preview') === -1; });
+    var flashPreview = names.filter(function (n) { return n.indexOf('flash') !== -1 && n.indexOf('preview') !== -1; });
     var rest = names.filter(function (n) { return n.indexOf('flash') === -1; });
-    return flash.concat(rest);
+    return flash.concat(flashPreview, rest);
   } catch (e) {
     return [];
   }
