@@ -1,4 +1,4 @@
-// ApplyTrack AI v3.5.1 — scheduled cloud email reminders.
+// ApplyTrack AI v3.5.2 — scheduled cloud email reminders.
 // Vercel Serverless Function: GET /api/remind (called daily by Vercel Cron).
 // Finds applications still "Applied" 3+ days after applying and emails
 // each user ONE reminder listing them, via Resend (free tier).
@@ -96,6 +96,8 @@ export default async function handler(req, res) {
   // 3) One email per user.
   var sent = 0;
   var skipped = 0;
+  var adminStatus = 0;
+  var adminError = '';
   for (var i = 0; i < userOrder.length; i++) {
     var userId = userOrder[i];
     var userApps = byUser[userId];
@@ -113,9 +115,12 @@ export default async function handler(req, res) {
           }
         }
       );
+      adminStatus = userRes.status;
       if (userRes.ok) {
         var userData = await userRes.json();
         email = (userData && userData.email) || '';
+      } else {
+        try { adminError = (await userRes.text()).slice(0, 200); } catch (e) {}
       }
     } catch (e) {
       email = '';
@@ -157,6 +162,8 @@ export default async function handler(req, res) {
     sent: sent,
     users: sent,
     applications: apps.length,
-    skipped: skipped
+    skipped: skipped,
+    adminStatus: adminStatus,
+    adminError: adminError
   });
 }
