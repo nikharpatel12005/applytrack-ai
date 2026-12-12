@@ -1,4 +1,4 @@
-// ApplyTrack AI v3.4 — purple design, REAL separate pages.
+// ApplyTrack AI v3.5 — purple design, REAL separate pages.
 // No hidden views: each page is its own HTML file.
 // Modern login + sidebar dashboard, 5 AI tools (Match Score is real Gemini AI
 // via the serverless function /api/match; the other 4 are keyword-based demo), resume upload.
