@@ -1,7 +1,8 @@
-// ApplyTrack AI v3.5.7 — purple design, REAL separate pages.
+// ApplyTrack AI v3.6.0 — purple design, REAL separate pages.
 // No hidden views: each page is its own HTML file.
-// Modern login + sidebar dashboard, 5 AI tools (Match Score is real Gemini AI
-// via the serverless function /api/match; the other 4 are keyword-based demo), resume upload.
+// Modern login + sidebar dashboard, 5 AI tools — ALL real Gemini AI
+// (Match Score via /api/match, the other 4 via /api/ai); each falls back
+// to the keyword demo, honestly labelled, if Gemini is unavailable. Resume upload.
 // Data is saved in Supabase, not in this browser. No browser storage is used.
 // The key below is the Supabase PUBLISHABLE key — safe to use in a browser,
 // and Row Level Security makes sure each user only sees their own applications.
@@ -70,6 +71,35 @@
         skills: opts.skills || [],
         company: opts.company || '',
         role: opts.role || ''
+      })
+    });
+    var data = null;
+    try { data = await res.json(); } catch (e) { data = null; }
+    if (!res.ok || !data || data.source !== 'gemini') {
+      throw new Error((data && data.error) || 'AI_FAILED');
+    }
+    return data;
+  }
+
+  // ---------- Real AI for the other 4 tools (v3.6.0, serverless Gemini) ----------
+  // Calls the Vercel Serverless Function /api/ai, which holds the
+  // Gemini API key in the Vercel env var GEMINI_API_KEY. The key is
+  // NEVER in this file or in the browser. On any failure this throws
+  // an Error whose message is the API error code (e.g. AI_NOT_CONFIGURED
+  // or AI_FAILED), and the caller falls back to the keyword demo logic.
+  async function fetchRealAI(tool, payload) {
+    payload = payload || {};
+    var res = await fetch('/api/ai', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        tool: tool,
+        jobDescription: String(payload.jdText || ''),
+        skills: payload.skills || [],
+        company: payload.company || '',
+        role: payload.role || '',
+        appliedDate: payload.appliedDate || '',
+        daysSinceApplied: (typeof payload.daysSinceApplied === 'number' ? payload.daysSinceApplied : null)
       })
     });
     var data = null;
@@ -964,10 +994,7 @@
       renderDemoMatch(inp);
     }
   });
-  var gapBtn = $('gap-btn');
-  if (gapBtn) gapBtn.addEventListener('click', function () {
-    var inp = getAIInputs();
-    if (!inp.jdText.trim()) { showResult('gap-result', '<p>Paste a job description first, then tap “Skill gap analysis”.</p>'); return; }
+  function renderDemoGap(inp) {
     var g = skillGap(inp.jdText, inp.skills);
     var html = '<p><strong>Match: ' + g.score + ' / 100</strong></p>';
     if (!g.gaps.length) {
@@ -977,15 +1004,57 @@
         g.gaps.map(function (x) { return '<li><strong>' + escapeHtml(x.skill) + '</strong> — ' + escapeHtml(x.learnNext) + '</li>'; }).join('') + '</ul>';
     }
     if (g.matched.length) html += '<p><strong>You already have:</strong> ' + escapeHtml(g.matched.join(', ')) + '</p>';
+    html += '<p class="muted">Demo — keyword-based (Gemini not set up / unavailable). It only checks whether your listed skills appear in the job description.</p>';
     showResult('gap-result', html);
+  }
+  var gapBtn = $('gap-btn');
+  if (gapBtn) gapBtn.addEventListener('click', async function () {
+    var inp = getAIInputs();
+    if (!inp.jdText.trim()) { showResult('gap-result', '<p>Paste a job description first, then tap “Skill gap analysis”.</p>'); return; }
+    showResult('gap-result', '<p>Checking with Gemini AI…</p>');
+    try {
+      var real = await fetchRealAI('gap', inp);
+      var html = '<p><strong>Match: ' + real.score + ' / 100</strong> <span class="ai-tag">Real AI &bull; Gemini</span></p>';
+      if (real.summary) html += '<p>' + escapeHtml(real.summary) + '</p>';
+      if (!real.gaps.length) {
+        html += '<p>No skill gaps — Gemini found all the skills this job asks for.</p>';
+      } else {
+        html += '<p><strong>Missing skills — learn these next:</strong></p><ul>' +
+          real.gaps.map(function (x) { return '<li><strong>' + escapeHtml(x.skill) + '</strong> — ' + escapeHtml(x.learnNext) + '</li>'; }).join('') + '</ul>';
+      }
+      if (real.matched.length) html += '<p><strong>You already have:</strong> ' + escapeHtml(real.matched.join(', ')) + '</p>';
+      showResult('gap-result', html);
+    } catch (e) {
+      // Gemini not set up, failed, or no network — fall back to the
+      // keyword demo, and label it honestly as a demo.
+      renderDemoGap(inp);
+    }
   });
+  function setCoverSource(real) {
+    var label = document.querySelector('label[for="cover-output"]');
+    if (!label) return;
+    label.innerHTML = real
+      ? '<strong>Your cover letter</strong> — Real AI &bull; Gemini — edit it, then copy it.'
+      : '<strong>Your cover letter</strong> — demo (keyword-based, Gemini not set up / unavailable) — edit it, then copy it.';
+  }
   var coverBtn = $('cover-btn');
-  if (coverBtn) coverBtn.addEventListener('click', function () {
+  if (coverBtn) coverBtn.addEventListener('click', async function () {
     var inp = getAIInputs();
     var box = $('cover-result');
     if (box) box.hidden = false;
     var out = $('cover-output');
-    if (out) out.value = generateCoverLetter(inp);
+    if (!out) return;
+    out.value = 'Writing with Gemini AI…';
+    try {
+      var real = await fetchRealAI('cover', inp);
+      out.value = real.letter;
+      setCoverSource(true);
+    } catch (e) {
+      // Gemini not set up, failed, or no network — fall back to the
+      // keyword demo letter, and label it honestly as a demo.
+      out.value = generateCoverLetter(inp);
+      setCoverSource(false);
+    }
   });
   var copyCoverBtn = $('copy-cover-btn');
   if (copyCoverBtn) copyCoverBtn.addEventListener('click', function () {
@@ -995,17 +1064,37 @@
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(out.value);
     else if (document.execCommand) document.execCommand('copy');
   });
-  var interviewBtn = $('interview-btn');
-  if (interviewBtn) interviewBtn.addEventListener('click', function () {
-    var inp = getAIInputs();
+  function renderDemoInterview(inp) {
     var qs = generateInterviewQuestions(inp);
     showResult('interview-result',
       '<p><strong>5 likely interview questions' + (inp.company ? ' for ' + escapeHtml(inp.company) : '') + ':</strong></p><ol>' +
       qs.map(function (q) { return '<li>' + escapeHtml(q) + '</li>'; }).join('') + '</ol>' +
-      '<p class="muted">Tip: answer each one with a real project example.</p>');
+      '<p class="muted">Demo — keyword-based (Gemini not set up / unavailable). Tip: answer each one with a real project example.</p>');
+  }
+  var interviewBtn = $('interview-btn');
+  if (interviewBtn) interviewBtn.addEventListener('click', async function () {
+    var inp = getAIInputs();
+    showResult('interview-result', '<p>Checking with Gemini AI…</p>');
+    try {
+      var real = await fetchRealAI('interview', inp);
+      showResult('interview-result',
+        '<p><strong>5 likely interview questions' + (inp.company ? ' for ' + escapeHtml(inp.company) : '') + ':</strong> <span class="ai-tag">Real AI &bull; Gemini</span></p><ol>' +
+        real.questions.map(function (q) { return '<li>' + escapeHtml(q) + '</li>'; }).join('') + '</ol>' +
+        '<p class="muted">Tip: answer each one with a real project example.</p>');
+    } catch (e) {
+      // Gemini not set up, failed, or no network — fall back to the
+      // keyword demo questions, and label them honestly as a demo.
+      renderDemoInterview(inp);
+    }
   });
+  function renderDemoFollowup(chosen, s) {
+    showResult('followup-result',
+      '<p><strong>' + (s.needed ? 'Follow up now' : 'No follow-up needed yet') + (chosen ? ' — ' + escapeHtml(chosen.company) + ' (' + escapeHtml(chosen.role) + ')' : '') + '</strong></p>' +
+      '<p>' + escapeHtml(s.text) + '</p>' +
+      '<p class="muted">Demo — keyword-based (Gemini not set up / unavailable).</p>');
+  }
   var followupBtn = $('followup-btn');
-  if (followupBtn) followupBtn.addEventListener('click', function () {
+  if (followupBtn) followupBtn.addEventListener('click', async function () {
     var sel = $('followup-app');
     var chosen = null;
     if (sel && sel.value) chosen = apps.find(function (x) { return x.id === sel.value; });
@@ -1018,10 +1107,26 @@
       showResult('followup-result', '<p>No “Applied” application to follow up on — add one first, or load sample data.</p>');
       return;
     }
-    var s = followUpSuggestion(chosen);
-    showResult('followup-result',
-      '<p><strong>' + (s.needed ? 'Follow up now' : 'No follow-up needed yet') + (chosen ? ' — ' + escapeHtml(chosen.company) + ' (' + escapeHtml(chosen.role) + ')' : '') + '</strong></p>' +
-      '<p>' + escapeHtml(s.text) + '</p>');
+    showResult('followup-result', '<p>Checking with Gemini AI…</p>');
+    try {
+      var days = null;
+      if (chosen && chosen.applied_date) {
+        var appliedMs = new Date(chosen.applied_date + 'T00:00:00').getTime();
+        if (!isNaN(appliedMs)) days = Math.floor((Date.now() - appliedMs) / (1000 * 60 * 60 * 24));
+      }
+      var real = await fetchRealAI('followup', {
+        jdText: '', skills: [], company: chosen ? chosen.company : '',
+        role: chosen ? chosen.role : '', appliedDate: chosen ? (chosen.applied_date || '') : '',
+        daysSinceApplied: days
+      });
+      showResult('followup-result',
+        '<p><strong>' + (real.needed ? 'Follow up now' : 'No follow-up needed yet') + (chosen ? ' — ' + escapeHtml(chosen.company) + ' (' + escapeHtml(chosen.role) + ')' : '') + '</strong> <span class="ai-tag">Real AI &bull; Gemini</span></p>' +
+        '<p>' + escapeHtml(real.text) + '</p>');
+    } catch (e) {
+      // Gemini not set up, failed, or no network — fall back to the
+      // keyword demo suggestion, and label it honestly as a demo.
+      renderDemoFollowup(chosen, followUpSuggestion(chosen));
+    }
   });
 
   // ---------- Resume upload (profile.html only) ----------
