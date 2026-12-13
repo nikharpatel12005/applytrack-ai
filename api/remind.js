@@ -1,15 +1,19 @@
-// ApplyTrack AI v3.5.4 — scheduled cloud email reminders.
-// Vercel Serverless Function: GET /api/remind (called daily by Vercel Cron).
-// Finds applications still "Applied" 3+ days after applying and emails
-// each user ONE reminder listing them, via Resend (free tier).
+// ApplyTrack AI v3.5.5 — scheduled cloud email reminders (final, no diagnostics).
+// Vercel Serverless Function: GET /api/remind (called daily by Vercel Cron, 9am IST).
+// Finds applications still "Applied" 3+ days after applying and emails each
+// user ONE reminder listing them, via Resend (free tier).
+// Repeat guard: an application is reminded at most once every 7 days
+// (applications.last_reminded_at), so the daily cron does not spam daily.
+// Requires one SQL first:
+//   alter table public.applications
+//     add column if not exists last_reminded_at timestamptz;
 // Secrets are NEVER in this file. They live in Vercel environment
 // variables: RESEND_API_KEY, SUPABASE_SERVICE_ROLE_KEY, CRON_SECRET.
-// Without the service key / Resend key, this returns 503
-// REMIND_NOT_CONFIGURED and the browser reminders stay off.
 
 var SUPABASE_URL_FALLBACK = 'https://pfxyvktwgjhmhurtmohr.supabase.co';
 var APP_URL = 'https://applytrack-ai.vercel.app';
 var RESEND_FROM = 'ApplyTrack AI <onboarding@resend.dev>';
+var REPEAT_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
 
 function send(res, status, body) {
   res.status(status);
@@ -34,8 +38,6 @@ export default async function handler(req, res) {
     return send(res, 405, { error: 'METHOD_NOT_ALLOWED' });
   }
 
-  // Auth: Vercel Cron sends the secret as a Bearer token. If the secret
-  // is not set yet, allow the call (manual test) but log a warning.
   var cronSecret = process.env.CRON_SECRET;
   if (cronSecret) {
     var auth = req.headers && (req.headers.authorization || req.headers.Authorization);
@@ -52,85 +54,64 @@ export default async function handler(req, res) {
     return send(res, 503, { error: 'REMIND_NOT_CONFIGURED' });
   }
   var supabaseUrl = process.env.SUPABASE_URL || SUPABASE_URL_FALLBACK;
-  var cutoff = threeDaysAgo();
+  var sbHeaders = {
+    apikey: serviceKey,
+    Authorization: 'Bearer ' + serviceKey,
+    Accept: 'application/json'
+  };
 
-  // 1) Applications still "Applied" and applied 3+ days ago.
+  // 1) Applications still "Applied", applied 3+ days ago, not reminded in 7 days.
   var appsRes;
   try {
     appsRes = await fetch(
-      supabaseUrl + '/rest/v1/applications?select=id,user_id,company,role,applied_date,status' +
-      '&status=eq.Applied&applied_date=lte.' + cutoff,
-      {
-        headers: {
-          apikey: serviceKey,
-          Authorization: 'Bearer ' + serviceKey,
-          Accept: 'application/json'
-        }
-      }
+      supabaseUrl + '/rest/v1/applications?select=id,user_id,company,role,applied_date,status,last_reminded_at' +
+      '&status=eq.Applied&applied_date=lte.' + threeDaysAgo(),
+      { headers: sbHeaders }
     );
   } catch (e) {
     return send(res, 502, { error: 'REMIND_FAILED', reason: 'supabase_fetch_failed' });
   }
   if (!appsRes.ok) {
-    var sbText = '';
-    try { sbText = (await appsRes.text()).slice(0, 200); } catch (e) {}
-    return send(res, 502, { error: 'REMIND_FAILED', reason: 'supabase_fetch_failed', supabaseStatus: appsRes.status, supabaseError: sbText });
+    return send(res, 502, { error: 'REMIND_FAILED', reason: 'supabase_fetch_failed', supabaseStatus: appsRes.status });
   }
   var apps;
-  try {
-    apps = await appsRes.json();
-  } catch (e) {
+  try { apps = await appsRes.json(); } catch (e) {
     return send(res, 502, { error: 'REMIND_FAILED', reason: 'supabase_fetch_failed' });
   }
   if (!Array.isArray(apps)) apps = [];
+  var now = Date.now();
+  apps = apps.filter(function (a) {
+    if (!a || !a.user_id) return false;
+    if (!a.last_reminded_at) return true;
+    var t = Date.parse(a.last_reminded_at);
+    return isNaN(t) || (now - t) >= REPEAT_AFTER_MS;
+  });
 
   // 2) Group by user.
   var byUser = {};
   var userOrder = [];
   apps.forEach(function (a) {
-    if (!a || !a.user_id) return;
     if (!byUser[a.user_id]) { byUser[a.user_id] = []; userOrder.push(a.user_id); }
     byUser[a.user_id].push(a);
   });
 
-  // 3) One email per user.
+  // 3) One email per user; stamp last_reminded_at after a successful send.
   var sent = 0;
   var skipped = 0;
-  var adminStatus = 0;
-  var adminError = '';
-  var adminKeys = '';
-  var adminHasEmail = false;
-  var mailStatus = 0;
-  var mailError = '';
   for (var i = 0; i < userOrder.length; i++) {
-    var userId = userOrder[i];
-    var userApps = byUser[userId];
+    var userApps = byUser[userOrder[i]];
 
-    // Fetch the user's email via Supabase Auth Admin API.
     var email = '';
     try {
       var userRes = await fetch(
-        supabaseUrl + '/auth/v1/admin/users/' + encodeURIComponent(userId),
-        {
-          headers: {
-            apikey: serviceKey,
-            Authorization: 'Bearer ' + serviceKey,
-            Accept: 'application/json'
-          }
-        }
+        supabaseUrl + '/auth/v1/admin/users/' + encodeURIComponent(userOrder[i]),
+        { headers: sbHeaders }
       );
-      adminStatus = userRes.status;
       if (userRes.ok) {
         var userData = await userRes.json();
-        try { adminKeys = Object.keys(userData || {}).join(','); } catch (e) {}
-        adminHasEmail = !!(userData && userData.email);
         email = (userData && userData.email) || '';
-      } else {
-        try { adminError = (await userRes.text()).slice(0, 200); } catch (e) {}
       }
-    } catch (e) {
-      email = '';
-    }
+    } catch (e) { email = ''; }
     if (!email) { skipped++; continue; }
 
     var items = userApps.map(function (a) {
@@ -143,13 +124,11 @@ export default async function handler(req, res) {
       '<p><a href="' + APP_URL + '">Open ApplyTrack AI</a> to update their status or send a follow-up message.</p>' +
       '<p>— ApplyTrack AI</p>';
 
+    var mailOk = false;
     try {
       var mailRes = await fetch('https://api.resend.com/emails', {
         method: 'POST',
-        headers: {
-          Authorization: 'Bearer ' + resendKey,
-          'Content-Type': 'application/json'
-        },
+        headers: { Authorization: 'Bearer ' + resendKey, 'Content-Type': 'application/json' },
         body: JSON.stringify({
           from: RESEND_FROM,
           to: [email],
@@ -157,11 +136,25 @@ export default async function handler(req, res) {
           html: html
         })
       });
-      mailStatus = mailRes.status;
-      if (mailRes.ok) { sent++; } else { skipped++; try { mailError = (await mailRes.text()).slice(0, 300); } catch (e) {} }
-    } catch (e) {
-      skipped++;
-    }
+      mailOk = mailRes.ok;
+    } catch (e) { mailOk = false; }
+    if (!mailOk) { skipped++; continue; }
+    sent++;
+
+    // Stamp so tomorrow's cron does not re-send the same reminder.
+    try {
+      var ids = userApps.map(function (a) { return a.id; }).filter(Boolean);
+      if (ids.length) {
+        await fetch(supabaseUrl + '/rest/v1/applications?id=in.(' + ids.join(',') + ')', {
+          method: 'PATCH',
+          headers: Object.assign({}, sbHeaders, {
+            'Content-Type': 'application/json',
+            Prefer: 'return=minimal'
+          }),
+          body: JSON.stringify({ last_reminded_at: new Date(now).toISOString() })
+        });
+      }
+    } catch (e) { console.log('last_reminded_at stamp failed'); }
   }
 
   // Counts only — never emails, keys, or user IDs in the response.
@@ -169,12 +162,6 @@ export default async function handler(req, res) {
     sent: sent,
     users: sent,
     applications: apps.length,
-    skipped: skipped,
-    adminStatus: adminStatus,
-    adminError: adminError,
-    adminKeys: adminKeys,
-    adminHasEmail: adminHasEmail,
-    mailStatus: mailStatus,
-    mailError: mailError
+    skipped: skipped
   });
 }
