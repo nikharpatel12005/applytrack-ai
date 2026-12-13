@@ -1,4 +1,4 @@
-// ApplyTrack AI v3.5.6 — purple design, REAL separate pages.
+// ApplyTrack AI v3.5.7 — purple design, REAL separate pages.
 // No hidden views: each page is its own HTML file.
 // Modern login + sidebar dashboard, 5 AI tools (Match Score is real Gemini AI
 // via the serverless function /api/match; the other 4 are keyword-based demo), resume upload.
@@ -763,14 +763,55 @@
     setAuthMode(authMode === 'login' ? 'signup' : 'login');
   });
 
-  var forgotBtn = $('forgot-btn');
-  if (forgotBtn) forgotBtn.addEventListener('click', function () {
-    showAuthInfo('Forgot your password? Password reset is not set up yet — ask the owner to reset it in Supabase for now.');
+  // Show / hide password (eye button on the login page).
+  var togglePw = $('toggle-password');
+  if (togglePw) togglePw.addEventListener('click', function () {
+    var passEl = $('auth-password');
+    if (!passEl) return;
+    var show = passEl.type === 'password';
+    passEl.type = show ? 'text' : 'password';
+    togglePw.textContent = show ? '\uD83D\uDE48' : '\uD83D\uDC41';
+    togglePw.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+    togglePw.title = show ? 'Hide password' : 'Show password';
   });
+
+  // Forgot password: real Supabase reset email. The link goes to
+  // reset-password.html, where the user sets a new password.
+  var forgotBtn = $('forgot-btn');
+  if (forgotBtn) forgotBtn.addEventListener('click', async function () {
+    var emailEl = $('auth-email');
+    var email = emailEl ? emailEl.value.trim() : '';
+    if (!email || email.indexOf('@') === -1) {
+      showAuthError('Type your email in the Email box above first, then click Forgot Password.');
+      return;
+    }
+    if (!supabaseClient) { showAuthError('Supabase did not load. Check your internet connection and refresh the page.'); return; }
+    var res = await supabaseClient.auth.resetPasswordForEmail(email, {
+      redirectTo: 'https://applytrack-ai.vercel.app/reset-password.html'
+    });
+    if (res.error) { showAuthError(friendlyAuthError(res.error)); return; }
+    showAuthInfo('Reset link sent to ' + email + ' — check your inbox (and spam), then open the link to set a new password.');
+  });
+
+  // Google / GitHub login: real Supabase OAuth. This works only after the
+  // provider is turned ON in Supabase (Authentication > Sign In / Providers)
+  // with its Client ID + Secret. Until then Supabase returns an error and
+  // we show a plain message instead of crashing.
+  function oauthLogin(provider, label) {
+    if (!supabaseClient) { showAuthError('Supabase did not load. Check your internet connection and refresh the page.'); return; }
+    supabaseClient.auth.signInWithOAuth({
+      provider: provider,
+      options: { redirectTo: 'https://applytrack-ai.vercel.app/dashboard.html' }
+    }).then(function (res) {
+      if (res && res.error) showAuthInfo(label + ' login is not enabled yet in Supabase — use email + password for now.');
+    }).catch(function () {
+      showAuthInfo(label + ' login is not enabled yet in Supabase — use email + password for now.');
+    });
+  }
   var googleBtn = $('google-btn');
-  if (googleBtn) googleBtn.addEventListener('click', function () { oauthNotReady('Google'); });
+  if (googleBtn) googleBtn.addEventListener('click', function () { oauthLogin('google', 'Google'); });
   var githubBtn = $('github-btn');
-  if (githubBtn) githubBtn.addEventListener('click', function () { oauthNotReady('GitHub'); });
+  if (githubBtn) githubBtn.addEventListener('click', function () { oauthLogin('github', 'GitHub'); });
 
   var logoutNav = $('logout-nav');
   if (logoutNav) logoutNav.addEventListener('click', doLogout);
