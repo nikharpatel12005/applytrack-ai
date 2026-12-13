@@ -1,4 +1,4 @@
-// ApplyTrack AI v3.5 — purple design, REAL separate pages.
+// ApplyTrack AI v3.5.6 — purple design, REAL separate pages.
 // No hidden views: each page is its own HTML file.
 // Modern login + sidebar dashboard, 5 AI tools (Match Score is real Gemini AI
 // via the serverless function /api/match; the other 4 are keyword-based demo), resume upload.
@@ -694,10 +694,22 @@
     }
   }
 
-  function doLogout() {
-    if (supabaseClient) supabaseClient.auth.signOut();
+  async function doLogout() {
+    // BUG FIX (v3.5.6): signOut() is async. The old code did NOT wait for
+    // it — it redirected to index.html immediately, while the session was
+    // still in the browser. index.html then saw the session and sent the
+    // user straight back to dashboard.html, so logout looked broken.
+    try {
+      if (supabaseClient) await supabaseClient.auth.signOut();
+    } catch (e) {}
+    // Safety net: remove any leftover Supabase session from this browser.
+    try {
+      Object.keys(window.localStorage).forEach(function (k) {
+        if (k.indexOf('sb-') === 0 && k.indexOf('-auth-token') !== -1) window.localStorage.removeItem(k);
+      });
+    } catch (e) {}
     currentUser = null;
-    window.location.href = 'index.html';
+    window.location.replace('index.html');
   }
 
   function setAuthMode(mode) {
