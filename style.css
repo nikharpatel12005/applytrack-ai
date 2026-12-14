@@ -1,4 +1,4 @@
-/* ApplyTrack AI v3.5 — purple design, real separate pages. Plain CSS, mobile-first. */
+/* ApplyTrack AI v3.6.1 — purple design, real separate pages. Plain CSS, mobile-first. */
 * { box-sizing: border-box; }
 :root {
   --purple: #6d28d9;
@@ -35,6 +35,7 @@ html[data-theme="dark"] {
   --shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
   --shadow-lg: 0 10px 30px rgba(0, 0, 0, 0.5);
 }
+html, body { overflow-x: hidden; }
 body {
   margin: 0;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
@@ -62,7 +63,7 @@ button { font: inherit; }
   color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 24px;
 }
 .login-logo .logo-ai { color: var(--purple); }
-.login-hero h1 { font-size: 42px; margin: 28px 0 12px; letter-spacing: -1px; }
+.login-hero h1 { font-size: 32px; margin: 20px 0 10px; letter-spacing: -0.5px; }
 .login-hero h1 .purple { color: var(--purple); }
 .login-hero p.lead { font-size: 17px; color: #4c4a63; max-width: 480px; margin: 0 0 20px; }
 .pills { display: flex; flex-wrap: wrap; gap: 14px; margin: 0 0 18px; }
@@ -156,14 +157,14 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 }
 .side-promo .robot { font-size: 40px; }
 .side-promo p { margin: 8px 0 0; font-weight: 700; font-size: 14px; }
-.main { padding: 14px 16px 32px; max-width: 1080px; margin: 0 auto; }
+.main { padding: 12px 12px 32px; max-width: 1080px; margin: 0 auto; }
 /* v3.3: real separate pages — no hidden views. Each page is short. */
 .welcome h2 { font-size: 26px; }
 .stats { margin-bottom: 12px; }
 .topbar {
   display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px;
 }
-.topbar .search-box { flex: 1; min-width: 200px; }
+.topbar .search-box { flex: 1 1 140px; min-width: 140px; }
 .topbar .search-box input {
   width: 100%; min-height: 48px; border: 1px solid var(--border); border-radius: 999px;
   padding: 10px 18px 10px 42px; font: inherit; font-size: 15px; background: var(--card); color: var(--text);
@@ -207,7 +208,8 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 .stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-bottom: 16px; }
 .stat {
   background: var(--card); border: 1px solid var(--border); border-radius: 18px;
-  padding: 16px; display: flex; gap: 12px; align-items: center; box-shadow: var(--shadow);
+  padding: 12px; display: flex; gap: 10px; align-items: center; box-shadow: var(--shadow);
+  min-width: 0;
 }
 .stat .stat-icon {
   width: 48px; height: 48px; border-radius: 14px; flex-shrink: 0;
@@ -217,7 +219,7 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 .stat-short .stat-icon { background: var(--green-bg); color: var(--green); }
 .stat-prog .stat-icon { background: var(--amber-bg); color: #b45309; }
 .stat-rej .stat-icon { background: var(--red-bg); color: var(--red); }
-.stat .stat-num { font-size: 28px; font-weight: 800; line-height: 1; }
+.stat .stat-num { font-size: 24px; font-weight: 800; line-height: 1; }
 .stat .stat-label { font-size: 13px; color: var(--muted); }
 .stat .stat-change { margin-left: auto; font-size: 13px; font-weight: 700; white-space: nowrap; }
 .stat-change.up { color: var(--green); } .stat-change.down { color: var(--red); }
@@ -333,13 +335,18 @@ table.recent tr:last-child td { border-bottom: none; }
 .footer { text-align: center; padding: 8px 0 24px; }
 
 @media (min-width: 640px) {
-  .row { grid-template-columns: 1fr 1fr 1fr; }
   .row-2 { grid-template-columns: 1fr 1fr; }
+  .suggestion-cards { grid-template-columns: repeat(2, 1fr); }
+  .login-hero h1 { font-size: 42px; }
+  .stat { padding: 16px; }
+  .stat .stat-num { font-size: 28px; }
+}
+@media (min-width: 900px) {
+  .row { grid-template-columns: 1fr 1fr 1fr; }
   .stats { grid-template-columns: repeat(4, 1fr); }
   .suggestion-cards { grid-template-columns: repeat(3, 1fr); }
   .login-hero h1 { font-size: 52px; }
-}
-@media (min-width: 900px) {
+  .main { padding: 14px 16px 32px; }
   .login-page { grid-template-columns: 1fr 1fr; align-items: center; }
   .login-hero { padding: 40px 48px; }
   .login-art { display: block; margin-top: 24px; font-size: 15px; color: #4c4a63; }
@@ -354,4 +361,18 @@ table.recent tr:last-child td { border-bottom: none; }
   .side-promo { display: block; margin-top: auto; }
   .dash-grid { grid-template-columns: 1.1fr 1fr 1fr; }
   .dash-grid-2 { grid-template-columns: 1.6fr 1fr; }
+}
+
+/* ---------- Small phones (under 400px) ---------- */
+@media (max-width: 400px) {
+  .topbar .user-chip span { display: none; }
+  .topbar .search-box { min-width: 110px; }
+  .card { padding: 16px 14px; }
+  .login-card { padding: 22px 16px; }
+  .login-hero { padding: 20px 16px 4px; }
+  .login-form-col { padding: 4px 12px 28px; }
+  .match-score { font-size: 28px; }
+  .stat .stat-icon { width: 40px; height: 40px; font-size: 18px; }
+  .stat .stat-num { font-size: 20px; }
+  .welcome h2 { font-size: 24px; }
 }
